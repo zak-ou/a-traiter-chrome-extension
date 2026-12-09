@@ -455,7 +455,7 @@ function showCaptureOrganization(draft = {}) {
   if (draft.collection) {
     const entry = draft.collection;
     add(entry, "collection", `${entry.id ? "Collection" : "Créer la collection"} · ${entry.name}`,
-      Boolean(entry.id) && !cardPlacement.value.collectionId);
+      !cardPlacement.value.collectionId);
   }
   for (const tag of draft.tags || []) {
     add(tag, "tag", `${tag.id ? "Tag existant" : "Nouveau tag"} · ${tag.name}`, true);
@@ -494,6 +494,7 @@ async function captureForm(withAI) {
     typeInput.value = popupCaptureDefaults.type || suggestType(page.link);
     const description = form.elements.namedItem("description");
     const note = form.elements.namedItem("note");
+    const priority = form.elements.namedItem("priority");
     description.value ||= page.description || page.openGraphDescription || "";
     note.value ||= page.note || "";
     clearValidation();
@@ -504,6 +505,8 @@ async function captureForm(withAI) {
         return;
       }
       const fields = { title: titleInput, description, type: typeInput };
+      if (!note.value.trim()) fields.note = note;
+      if (!priority.value) fields.priority = priority;
       const baseline = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
       feedback.textContent = "Préremplissage IA en cours…";
       try {
@@ -521,7 +524,7 @@ async function captureForm(withAI) {
         }
         description.closest("details").open = true;
         showCaptureOrganization(result.data.structuredData);
-        feedback.textContent = "Suggestions prêtes. Vérifie les champs, puis enregistre.";
+        feedback.textContent = "Fiche prête à vérifier. Clique sur Enregistrer pour la conserver.";
       } catch (error) {
         if (stillAvailable()) feedback.textContent = `${error.message} Les champs de la page restent disponibles.`;
       }

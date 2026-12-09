@@ -205,11 +205,11 @@ function suggestedAnalysis(basis, changes = {}) {
 test("popup-only capture prefill returns validated fields without saving a resource", async () => {
   const f = fixture((_, options) => {
     const body = JSON.parse(options.body);
-    assert.equal(body.response_format.json_schema.name, "capture_draft_v1");
+    assert.equal(body.response_format.json_schema.name, "capture_draft_v2");
     const context = JSON.parse(body.messages[1].content);
     assert.ok(context.existingTags.includes("Apache Kafka"));
     return completion(JSON.stringify({
-      title: "Guide Kafka", description: "Introduction à Kafka.", type: "TUTORIAL",
+      title: "Guide Kafka", description: "Introduction à Kafka.", note: "Lire la section sur les topics.", priority: "MEDIUM", type: "TUTORIAL",
       tags: ["apache-kafka", "Introduction", "INTRODUCTION"],
       collectionId: context.collections[0].id, newCollectionName: ""
     }));
@@ -225,6 +225,8 @@ test("popup-only capture prefill returns validated fields without saving a resou
   const result = await f.send("AI_PREFILL_CAPTURE", fields, popup);
   assert.equal(result.structuredData.title, "Guide Kafka");
   assert.equal(result.structuredData.type, "TUTORIAL");
+  assert.equal(result.structuredData.note, "Lire la section sur les topics.");
+  assert.equal(result.structuredData.priority, "MEDIUM");
   assert.equal(result.structuredData.tags.length, 2);
   assert.equal(result.structuredData.tags[0].id, existing.id);
   assert.equal(result.structuredData.tags[1].id, null);
