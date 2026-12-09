@@ -430,7 +430,8 @@ captureButton.addEventListener("click", async () => {
   captureInProgress = true;
   updateCaptureButton();
   try {
-    const page = await captureActivePage(false);
+    const aiPrefs = (await chrome.storage.local.get("ai:settings"))["ai:settings"];
+    const page = await captureActivePage(false, aiPrefs?.allowPageContent === true);
     if (editingId !== null || pauseCapture.checked) return;
     capturedPage = page;
     titleInput.value = page.title;
@@ -490,7 +491,11 @@ form.addEventListener("submit", async event => {
   if (details.status === "ARCHIVED" && editSnapshot?.status !== "ARCHIVED") {
     details.previousStatus = existingCard?.status || "INBOX";
   }
-  if (editSnapshot && editSnapshot.link !== link) details.favicon = "";
+  if (editSnapshot && editSnapshot.link !== link) {
+    details.favicon = "";
+    details.extractedContent = "";
+    details.extractedContentPartial = false;
+  }
   const changes = editSnapshot ? Object.fromEntries(Object.entries(details).filter(([key, value]) => {
     const previous = key === "type" ? resourceType(editSnapshot.type) : editSnapshot[key];
     if (key === "tagIds") return JSON.stringify(value) !== JSON.stringify(previous || []);

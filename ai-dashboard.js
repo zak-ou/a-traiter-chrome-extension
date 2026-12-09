@@ -69,6 +69,7 @@ async function loadAISettings() {
   aiElement("timeout").value = settings.timeoutMs / 1000;
   aiElement("language").value = settings.responseLanguage;
   aiElement("allow-content").checked = settings.allowPageContent;
+  aiElement("auto-analyze").checked = settings.autoAnalyze;
   aiElement("remember").checked = remembered;
   aiElement("key").value = "";
   aiElement("key-status").textContent = hasKey ? (remembered ? "Clé conservée dans ce profil." : "Clé enregistrée pour la session.") : "Aucune clé enregistrée.";
@@ -98,7 +99,7 @@ aiElement("configuration").addEventListener("submit", async event => {
     ...aiDashboardSettings.settings, enabled, provider: aiElement("provider").value, model: aiElement("model").value || null,
     temperature: aiElement("temperature").valueAsNumber, maxOutputTokens: aiElement("output").valueAsNumber,
     timeoutMs: aiElement("timeout").valueAsNumber * 1000, responseLanguage: aiElement("language").value,
-    allowPageContent: aiElement("allow-content").checked
+    allowPageContent: aiElement("allow-content").checked, autoAnalyze: aiElement("auto-analyze").checked
   };
   aiSettingsLoading = true;
   updateAIButtons();

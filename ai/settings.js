@@ -11,7 +11,7 @@ function validateAISettings(input) {
       Object.keys(input).some(key => !Object.hasOwn(aiDefaults, key))) throw new AIError("INVALID_REQUEST");
   const value = { ...aiDefaults, ...input };
   if (value.provider !== "groq" || typeof value.enabled !== "boolean" ||
-      typeof value.allowPageContent !== "boolean" || value.autoAnalyze !== false ||
+      typeof value.allowPageContent !== "boolean" || typeof value.autoAnalyze !== "boolean" ||
       (value.model !== null && !isGroqModel(value.model)) ||
       !Number.isFinite(value.temperature) || value.temperature < 0 || value.temperature > 1 ||
       !Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 32 || value.maxOutputTokens > 4096 ||

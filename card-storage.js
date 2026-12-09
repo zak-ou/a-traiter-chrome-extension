@@ -1,4 +1,5 @@
 const cardKeyPrefix = "card:";
+const analysisPrefix = "ai:analysis:";
 const capturePausedKey = "capturePaused";
 const resourceSchemaVersion = 2;
 

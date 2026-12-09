@@ -6,7 +6,7 @@ let aiConcurrency = 2;
 let aiInitialized;
 let aiCooldownUntil = 0;
 
-const aiOperations = new Set(["models", "connection", "text", "structured"]);
+const aiOperations = new Set(["models", "connection", "text", "structured", "analysis"]);
 const aiRequestId = value => typeof value === "string" && /^[a-z0-9-]{12,64}$/i.test(value);
 
 function initializeAI() {
@@ -51,6 +51,10 @@ function abortAllAIJobs() {
 }
 
 async function finishAIJob(job, status, details) {
+  if (job.resourceId && status !== "COMPLETED") {
+    job.analysisError = details.code;
+    try { await writeAnalysisRun(job, status); } catch { /* Preserve the original failure. */ }
+  }
   try { await writeUsage(job, { status, ...details }); } catch { /* The provider result can still be used. */ }
   aiJobs.delete(job.id);
 }
@@ -110,6 +114,9 @@ async function executeAIJob(job) {
     let result;
     if (job.operation === "models") {
       result = { models: await attempt(() => provider.listModels(signal)) };
+    } else if (job.operation === "analysis") {
+      result = await executeResourceAnalysis(job, settings, provider, attempt, signal, key);
+      observedUsage = result.usage;
     } else {
       const connection = job.operation === "connection";
       const structured = job.operation === "structured";
@@ -168,17 +175,30 @@ async function queueAIRequest(operation, message, owner) {
     throw new AIError("INVALID_REQUEST");
   }
   if (message.model !== undefined && !isGroqModel(message.model)) throw new AIError("MODEL_UNSUPPORTED");
+  if (operation === "analysis") {
+    if (!validAnalysisResourceId(message.resourceId) || (message.excerpt !== undefined &&
+      (typeof message.excerpt !== "string" || message.excerpt.length > 10000)) ||
+      (message.force !== undefined && typeof message.force !== "boolean")) throw new AIError("INVALID_REQUEST");
+  }
   const settings = await readAISettings();
   if (!settings.enabled) throw new AIError("AI_DISABLED");
+  if (operation === "analysis" && [...aiJobs.values()].some(job => job.resourceId === message.resourceId)) {
+    throw new AIError("QUEUE_FULL");
+  }
   if (aiJobs.size >= 8 || aiJobs.has(message.requestId)) throw new AIError("QUEUE_FULL");
   aiConcurrency = settings.maxConcurrentRequests;
   const job = {
     id: message.requestId, date: Date.now(), operation, owner, settings,
     model: operation === "models" ? null : message.model || settings.model,
-    prompt: requiresPrompt ? message.prompt : "", controller: new AbortController()
+    prompt: requiresPrompt ? message.prompt : "", controller: new AbortController(),
+    resourceId: operation === "analysis" ? message.resourceId : null, excerpt: message.excerpt,
+    force: message.force, automatic: owner === "capture"
   };
   aiJobs.set(job.id, job);
-  try { await writeUsage(job, { status: "PENDING" }); } catch (error) {
+  try {
+    await writeUsage(job, { status: "PENDING" });
+    if (job.resourceId) await writeAnalysisRun(job, "PENDING");
+  } catch (error) {
     aiJobs.delete(job.id);
     throw error;
   }
@@ -198,6 +218,8 @@ const aiMessageFields = {
   AI_SET_API_KEY: ["key", "remember"], AI_CLEAR_API_KEY: [], AI_RESET: [],
   AI_LIST_MODELS: ["requestId"], AI_TEST_CONNECTION: ["requestId"],
   AI_GENERATE_TEXT: ["requestId", "prompt", "model"], AI_GENERATE_STRUCTURED: ["requestId", "prompt", "model"],
+  AI_ANALYZE_RESOURCE: ["requestId", "resourceId", "excerpt", "force"],
+  AI_GET_ANALYSIS: ["resourceId"], AI_REVIEW_ANALYSIS: ["resourceId", "revision", "changes", "rejected"],
   AI_CANCEL_REQUEST: ["requestId"], AI_GET_USAGE: [], AI_CLEAR_USAGE: []
 };
 
@@ -250,6 +272,14 @@ async function runAIMessage(message, sender) {
     case "AI_TEST_CONNECTION": return queueAIRequest("connection", message, owner);
     case "AI_GENERATE_TEXT": return queueAIRequest("text", message, owner);
     case "AI_GENERATE_STRUCTURED": return queueAIRequest("structured", message, owner);
+    case "AI_ANALYZE_RESOURCE": return queueAIRequest("analysis", message, owner);
+    case "AI_GET_ANALYSIS":
+      if (!validAnalysisResourceId(message.resourceId)) throw new AIError("INVALID_REQUEST");
+      return readAnalysisState(message.resourceId);
+    case "AI_REVIEW_ANALYSIS":
+      if (!validAnalysisResourceId(message.resourceId) || !aiRequestId(message.revision)) throw new AIError("INVALID_REQUEST");
+      await reviewAnalysis(message.resourceId, message.revision, message.changes, message.rejected);
+      return {};
     case "AI_CANCEL_REQUEST": {
       if (!aiRequestId(message.requestId)) throw new AIError("INVALID_REQUEST");
       const job = aiJobs.get(message.requestId);

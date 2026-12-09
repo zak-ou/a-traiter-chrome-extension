@@ -31,6 +31,7 @@ const aiErrorMessages = {
   INVALID_REQUEST: "Les paramètres de la requête sont invalides ou refusés par Groq.",
   QUEUE_FULL: "Trop de requêtes en attente. Réessaie dans un instant.",
   INTERRUPTED: "Le service a été interrompu. Tu peux relancer la requête.",
+  ANALYSIS_CHANGED: "L’analyse a changé. Rouvre les suggestions avant de les valider.",
   UNKNOWN_ERROR: "L’opération a échoué. Réessaie."
 };
 

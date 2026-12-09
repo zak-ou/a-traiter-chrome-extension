@@ -1,5 +1,6 @@
 importScripts("card-storage.js", "resource-manager.js", "library-store.js", "preferences.js");
 importScripts("ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js");
+importScripts("search-engine.js", "ai/analysis.js");
 
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
@@ -85,6 +86,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
   if (Object.keys(changes).some(key => key.startsWith(cardKeyPrefix))) {
     updateBadge();
+    queueCapturedAnalyses(changes);
   }
 });
 

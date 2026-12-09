@@ -143,7 +143,7 @@ function openResourceDetails(id, opener, record = true) {
   const values = element("dl");
   const path = pathTo(libraryState.collections, card.collectionId).map(item => item.name).join(" › ");
   for (const [label, value] of [
-    ["Titre original", card.originalTitle], ["URL", card.link], ["Domaine", card.domain],
+    ["Titre original", card.originalTitle], ["Titre amélioré", card.improvedTitle], ["URL", card.link], ["Domaine", card.domain],
     ["Description", card.description], ["Résumé", card.summary], ["Type", resourceTypes[resourceType(card.type)][0]],
     ["Collection", path || viewLabels.inbox], ["Tags", libraryState.tags.filter(tag => card.tagIds?.includes(tag.id)).map(tag => tag.name).join(", ")],
     ["Notes personnelles", card.note], ["Langue", card.language], ["Niveau", card.difficulty],
@@ -158,6 +158,7 @@ function openResourceDetails(id, opener, record = true) {
   ]) if (value) values.append(element("dt", label), element("dd", value));
   if (record) {
     byId("resource-details-content").replaceChildren(actions, values);
+    showResourceAnalysis(id);
     byId("close-resource").focus();
     byId("close-resource").scrollIntoView({ block: "nearest" });
     resourceManager.recordAccess(id).catch(console.error);
@@ -171,6 +172,7 @@ function openResourceDetails(id, opener, record = true) {
 
 function closeResourceDetails(restoreFocus = true) {
   activeDetailsId = null;
+  byId("resource-analysis").replaceChildren();
   byId("resource-details").hidden = true;
   if (restoreFocus) (detailsOpener?.isConnected ? detailsOpener : byId("query")).focus();
   detailsOpener = null;
@@ -231,7 +233,7 @@ function editResource(card) {
     const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) =>
       Array.isArray(value) ? JSON.stringify(value) !== JSON.stringify(card[key] || []) :
         (key === "collectionId" ? card.collectionId || "" : initialFields[key]) !== (value || "")));
-    if (Object.hasOwn(changes, "link")) changes.favicon = "";
+    if (Object.hasOwn(changes, "link")) Object.assign(changes, { favicon: "", extractedContent: "", extractedContentPartial: false });
     if (Object.hasOwn(changes, "status")) changes.previousStatus = changes.status === "ARCHIVED" ? card.status : null;
     return resourceManager.update(card.id, changes);
   });

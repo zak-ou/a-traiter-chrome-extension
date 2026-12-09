@@ -300,6 +300,7 @@ function updateSelection() {
   select.checked = Boolean(count) && count === visibleResources.length;
   select.indeterminate = count > 0 && count < visibleResources.length;
   byId("bulk-edit").disabled = count === 0;
+  byId("bulk-analyze").disabled = count === 0 || Boolean(analysisBatch);
   byId("bulk-edit").textContent = count ? `Actions groupées (${count})` : "Actions groupées";
 }
 
@@ -378,6 +379,11 @@ function renderResource(card, table = false) {
   const date = displayDate(card.createdAt);
   const link = resourceLink(card, "Ouvrir le lien");
   const actions = menu(card.title, ...(link ? [link] : []), button("Collection et tags", () => editResourcePlacement(card)));
+  const analysisState = analysisIndicators.get(card.id);
+  if (analysisState?.run) {
+    actions.firstElementChild.textContent = analysisStatusLabels[analysisState.run.status] || "Actions";
+    actions.querySelector(".menu-buttons").append(button("Voir l’analyse", () => openResourceDetails(card.id)));
+  }
   if (table) {
     for (const content of [check, title, type, path || viewLabels.inbox, tags.join(", "), status, priority, date, actions]) {
       const cell = element("td");

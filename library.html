@@ -14,6 +14,7 @@
   <script src="search-engine.js" defer></script>
   <script src="dashboard-ui.js" defer></script>
   <script src="ai-dashboard.js" defer></script>
+  <script src="analysis-dashboard.js" defer></script>
   <script src="library.js" defer></script>
 </head>
 <body class="library">
@@ -49,7 +50,7 @@
       <section id="settings" aria-label="Paramètres" hidden></section>
       <section id="ai-settings" aria-labelledby="ai-heading" hidden>
         <h2 id="ai-heading">Intelligence artificielle</h2>
-        <p>Les essais envoient le texte saisi à Groq. Les captures et les ressources de ta bibliothèque restent locales.</p>
+        <p>Groq reçoit les textes d’essai et les données nécessaires à chaque analyse. La bibliothèque est stockée dans Chrome.</p>
         <form id="ai-configuration">
           <label class="check"><input id="ai-enabled" type="checkbox"> Activer l’IA</label>
           <div class="ai-fields">
@@ -64,8 +65,8 @@
           <p id="ai-key-status"></p>
           <label class="check"><input id="ai-remember" type="checkbox"> Conserver la clé après redémarrage</label>
           <p class="ai-hint">Par défaut, la clé est conservée pendant la session Chrome. L’option de conservation enregistre la clé dans ce profil. Une personne ou un logiciel ayant accès au profil pourrait la récupérer.</p>
-          <label class="check"><input id="ai-allow-content" type="checkbox"> Autoriser les extraits de page pour de futures fonctions</label>
-          <label class="check"><input type="checkbox" disabled> Analyse automatique (à venir)</label>
+          <label class="check"><input id="ai-allow-content" type="checkbox"> Autoriser les extraits dans les analyses demandées</label>
+          <label class="check"><input id="ai-auto-analyze" type="checkbox"> Proposer une analyse IA après capture (métadonnées uniquement)</label>
           <div class="form-actions">
             <button type="submit" class="btn-primary">Enregistrer les réglages</button>
             <button type="button" id="ai-refresh-models">Actualiser les modèles</button>
@@ -132,6 +133,12 @@
       <div class="selection-bar">
         <label class="check"><input type="checkbox" id="all-resources"> Tous les résultats filtrés</label>
         <button id="bulk-edit" type="button" disabled>Actions groupées</button>
+        <button id="bulk-analyze" type="button" disabled>Analyser avec l’IA</button>
+      </div>
+      <div id="analysis-batch" hidden>
+        <p id="analysis-batch-status" role="status"></p>
+        <ul id="analysis-batch-list"></ul>
+        <button id="analysis-batch-cancel" type="button">Annuler les analyses restantes</button>
       </div>
       <ul id="library-resources" class="cards"></ul>
       <div id="table-scroll" hidden><table id="resource-table"><thead><tr>
@@ -149,6 +156,7 @@
     <aside id="resource-details" aria-labelledby="resource-heading" hidden>
       <div class="section-line"><h2 id="resource-heading">Ressource</h2><button id="close-resource" type="button">Fermer</button></div>
       <div id="resource-details-content"></div>
+      <section id="resource-analysis" aria-label="Analyse IA"></section>
     </aside>
   </div>
   <dialog id="command-palette" aria-labelledby="palette-title">

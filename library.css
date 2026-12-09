@@ -85,6 +85,11 @@ html:has(body.library) { width: auto; min-width: 0; }
 #ai-settings section { margin-block: 18px; border-top: 1px solid var(--border); padding-top: 8px; }
 #ai-status:empty, #ai-result-meta:empty { display: none; }
 #ai-result { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+#resource-analysis, #analysis-batch { margin-block: 12px; padding-block: 10px; border-top: 1px solid var(--border); }
+.analysis-field { padding: 8px 0; border-top: 1px solid var(--border); }
+.analysis-field select, .analysis-field textarea { margin-block: 5px; }
+.analysis-field p { margin: 4px 0; overflow-wrap: anywhere; }
+.analysis-field textarea { resize: vertical; }
 #command-palette { width: min(520px, calc(100vw - 20px)); max-height: 82vh; }
 #palette-results { max-height: 55vh; overflow: auto; }
 #palette-results button { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; margin-block: 3px; }

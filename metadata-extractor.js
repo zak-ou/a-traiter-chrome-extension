@@ -1,4 +1,4 @@
-function extractPageData(includeLinks) {
+function extractPageData(includeLinks, includeExcerpt = false) {
   const meta = selector => document.querySelector(selector)?.content?.trim() || "";
   const values = {
     link: location.href,
@@ -11,6 +11,24 @@ function extractPageData(includeLinks) {
     language: document.documentElement.lang,
     note: window.getSelection()?.toString().trim() || ""
   };
+  if (!includeLinks && document.querySelector('input[type="password"]')) values.privatePage = true;
+  if (includeExcerpt && !values.privatePage) {
+    const root = document.querySelector("article, main, [role=main]");
+    const lines = new Set();
+    let size = 0;
+    for (const block of root?.querySelectorAll("h1, h2, h3, p") || []) {
+      if (block.closest("nav, aside, footer, form, [hidden], [aria-hidden=true], [contenteditable=true]")) continue;
+      const line = block.innerText.trim();
+      if (!line || lines.has(line)) continue;
+      lines.add(line.slice(0, 3600));
+      size += line.length + 1;
+      if (size > 3600) break;
+    }
+    if (lines.size) {
+      values.extractedContent = [...lines].join("\n").slice(0, 3600);
+      values.extractedContentPartial = size > 3600;
+    }
+  }
   if (!includeLinks) return values;
 
   const links = new Map();
@@ -70,13 +88,13 @@ function parseImportedUrls(text) {
   };
 }
 
-async function captureActivePage(includeLinks) {
+async function captureActivePage(includeLinks, includeExcerpt = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!isWebLink(tab?.url)) throw new Error("Ouvre une page Web en HTTP ou HTTPS.");
   const fallback = { title: tab.title || tab.url, link: tab.url, favicon: tab.favIconUrl || "" };
   try {
     const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: extractPageData, args: [includeLinks]
+      target: { tabId: tab.id }, func: extractPageData, args: [includeLinks, includeExcerpt]
     });
     if (result?.link !== tab.url) throw new Error("Page changed");
     return { ...fallback, ...result, title: result.title || fallback.title, favicon: result.favicon || fallback.favicon };

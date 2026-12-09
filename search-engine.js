@@ -1,5 +1,5 @@
 const searchWeights = {
-  title: 9, originalTitle: 6, tags: 6, collection: 5, description: 4, summary: 3,
+  title: 9, improvedTitle: 7, originalTitle: 6, tags: 6, collection: 5, description: 4, summary: 3,
   note: 3, concepts: 4, link: 2, domain: 2
 };
 const searchSorts = {

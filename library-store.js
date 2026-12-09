@@ -4,8 +4,8 @@ const cleanName = value => String(value ?? "").trim().replace(/\s+/g, " ");
 const normalizedName = value => cleanName(value).normalize("NFC").toLocaleLowerCase("fr");
 const validColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 
-async function readLibrary() {
-  const entries = await chrome.storage.local.get(null);
+async function readLibrary(entries) {
+  entries ??= await chrome.storage.local.get(null);
   const catalog = entries[libraryKey] || {};
   return {
     collections: catalog.collections || [],
@@ -17,11 +17,14 @@ async function readLibrary() {
 
 function mutateLibrary(change) {
   return serializeResourceWrite(async () => {
-    const state = await readLibrary();
+    const stored = await chrome.storage.local.get(null);
+    const state = await readLibrary(stored);
+    state.entries = stored;
+    state.writes = {};
     const affected = new Set();
     const result = change(state, affected);
     const updatedAt = Date.now();
-    const entries = { [libraryKey]: { version: 1, collections: state.collections, tags: state.tags } };
+    const entries = { ...state.writes, [libraryKey]: { version: 1, collections: state.collections, tags: state.tags } };
     for (const card of affected) entries[cardKeyPrefix + card.id] = { ...card, updatedAt };
     await chrome.storage.local.set(entries);
     return result;

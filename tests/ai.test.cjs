@@ -3,6 +3,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { webcrypto, randomUUID } = require("node:crypto");
 
 const key = "gsk_FAKE_TEST_VALUE_123456";
 const gpt = "openai/gpt-oss-20b";
@@ -25,12 +26,12 @@ function fixture(fetcher, previous = {}) {
   const calls = [];
   const logs = [];
   const storage = state => ({
-    get: async name => ({ [name]: structuredClone(state[name]) }),
+    get: async name => name == null ? structuredClone(state) : ({ [name]: structuredClone(state[name]) }),
     set: async values => Object.assign(state, structuredClone(values)),
-    remove: async name => { delete state[name]; }
+    remove: async names => { for (const name of [].concat(names)) delete state[name]; }
   });
   const context = vm.createContext({
-    AbortController, setTimeout, clearTimeout, URL,
+    AbortController, setTimeout, clearTimeout, URL, TextEncoder, crypto: { subtle: webcrypto.subtle, randomUUID },
     console: { error: (...args) => logs.push(args), log: (...args) => logs.push(args) },
     fetch: async (url, options) => {
       calls.push({ url, options });
@@ -50,7 +51,8 @@ function fixture(fetcher, previous = {}) {
       clear: async () => { persistedKey = undefined; }
     }
   });
-  for (const file of ["resource-manager.js", "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js"]) {
+  for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "search-engine.js",
+    "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js", "ai/analysis.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", file), "utf8"), context);
   }
   vm.runInContext("Object.assign(aiKeyVault, vault)", context);
@@ -61,7 +63,7 @@ function fixture(fetcher, previous = {}) {
     await send("AI_SAVE_SETTINGS", { settings: { enabled: true, model: gpt, ...settings } });
     await send("AI_SET_API_KEY", { key, remember: false });
   };
-  return { send, request, start, local, session, calls, logs, trusted: () => trustedAccess,
+  return { send, request, start, local, session, calls, logs, eval: code => vm.runInContext(code, context), trusted: () => trustedAccess,
     persistent: () => persistedKey, revoke: () => { granted = false; } };
 }
 
@@ -180,4 +182,139 @@ test("timeout, owner-scoped cancellation, usage deletion and recovery after work
   assert.ok((await f.send("AI_GET_USAGE")).entries.some(item => item.status === "CANCELLED"));
   await f.send("AI_CLEAR_USAGE");
   assert.equal((await f.send("AI_GET_USAGE")).entries.length, 0);
+});
+
+const kafka = {
+  id: "kafka", title: "Kafka Documentation", originalTitle: "Kafka", description: "Guide Kafka",
+  type: "DOCUMENTATION", status: "TO_READ", note: "Private note", createdAt: 1,
+  link: "https://kafka.apache.org/docs?token=DO_NOT_SEND"
+};
+
+function suggestedAnalysis(basis, changes = {}) {
+  return {
+    suggestedTitle: "Guide Apache Kafka", description: "Documentation Kafka", shortSummary: "Kafka traite des événements.",
+    summary: "Kafka explique les topics et partitions.", detailedSummary: "Les événements sont distribués par partition.",
+    resourceType: "DOCUMENTATION", mainSubject: "Kafka", domain: "Systèmes distribués", language: "en",
+    difficulty: "INTERMEDIATE", keyConcepts: [{ name: "Topic", description: "Regroupe les événements." }],
+    technologies: ["Kafka"], tags: ["Kafka", "Event-Driven"], usefulness: "Découvrir Kafka",
+    suggestedCollection: { existingCollectionId: "", proposedPath: ["Backend", "Kafka"], reason: "Documentation de streaming" },
+    analysisBasis: basis, confidence: 0.8, ...changes
+  };
+}
+
+test("analysis uses one structured call, ranks local labels and never sends notes or full URLs", async () => {
+  const f = fixture((_, options) => {
+    const body = JSON.parse(options.body);
+    const input = JSON.parse(body.messages[1].content);
+    assert.equal(input.extractedContent.basis, "METADATA_ONLY");
+    assert.equal(input.responseLanguage, "fr");
+    assert.ok(!options.body.includes("Private note"));
+    assert.ok(!options.body.includes("DO_NOT_SEND"));
+    assert.equal(body.response_format.json_schema.name, "resource_analysis_v1");
+    return completion(JSON.stringify(suggestedAnalysis("METADATA_ONLY", {
+      suggestedCollection: { existingCollectionId: input.libraryContext.collections[0].id, proposedPath: [], reason: "Kafka" }
+    })));
+  }, { "card:kafka": kafka });
+  await f.start();
+  const collection = await f.eval('collectionManager.save({ name: "Kafka" })');
+  const [tag] = await f.eval('Promise.all([tagManager.save({ name: "Kafka" }), tagManager.save({ name: "Event driven" })])');
+  await f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka" });
+  assert.equal(f.calls.length, 1);
+  const record = await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" });
+  assert.equal(record.result.analysis.summary, "");
+  assert.equal(record.result.analysis.difficulty, "UNKNOWN");
+  assert.equal(record.result.classification.collectionId, collection.id);
+  assert.ok(record.result.classification.existingTagIds.includes(tag.id));
+  assert.equal(record.result.classification.newTagSuggestions.length, 0);
+  assert.deepEqual(f.local["card:kafka"], kafka);
+  assert.equal((await f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka" })).cached, true);
+  assert.equal(f.calls.length, 1);
+});
+
+test("full, partial and empty contexts respect consent, redact inputs and support English settings", async () => {
+  const content = "Kafka topics and consumers. ".repeat(24);
+  const inputs = [];
+  const f = fixture((_, options) => {
+    const input = JSON.parse(JSON.parse(options.body).messages[1].content);
+    inputs.push(input);
+    return completion(JSON.stringify(suggestedAnalysis(input.extractedContent.basis)));
+  }, {
+    "card:kafka": { ...kafka, extractedContent: content },
+    "card:video": { ...kafka, id: "video", type: "VIDEO" }
+  });
+  await f.start({ responseLanguage: "en", allowPageContent: true });
+  await f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka" });
+  assert.equal(inputs[0].extractedContent.basis, "PAGE_CONTENT");
+  assert.equal(inputs[0].responseLanguage, "en");
+  await f.request("AI_ANALYZE_RESOURCE", {
+    resourceId: "video", excerpt: "<script>DROP_SCRIPT</script><nav>DROP_NAV</nav>Kafka\npassword: DO_NOT_SEND"
+  });
+  assert.equal(inputs[1].extractedContent.basis, "PARTIAL_CONTENT");
+  assert.equal(inputs[1].resource.type, "VIDEO");
+  assert.doesNotMatch(inputs[1].extractedContent.text, /DROP_|DO_NOT_SEND/);
+  assert.equal((await f.send("AI_GET_ANALYSIS", { resourceId: "video" })).result.analysis.detailedSummary, "");
+  await f.request("AI_ANALYZE_RESOURCE", { resourceId: "video", force: true, excerpt: "  " });
+  assert.equal(inputs[2].extractedContent.basis, "METADATA_ONLY");
+  await f.send("AI_SAVE_SETTINGS", { settings: { enabled: true, model: gpt, allowPageContent: false } });
+  await assert.rejects(f.request("AI_ANALYZE_RESOURCE", { resourceId: "video", excerpt: "Interdit" }), { code: "PERMISSION_DENIED" });
+  assert.equal(inputs.length, 3);
+});
+
+test("review is partial and revision-bound, preserves notes and rejected fields on reanalysis", async () => {
+  let invalid = false;
+  const f = fixture(() => completion(JSON.stringify(suggestedAnalysis("METADATA_ONLY", invalid ? {
+    suggestedCollection: { existingCollectionId: "invented", proposedPath: [], reason: "Invalid" }
+  } : {}))), { "card:kafka": kafka });
+  await f.start();
+  await f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka" });
+  const first = (await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).result;
+  await f.send("AI_REVIEW_ANALYSIS", {
+    resourceId: "kafka", revision: first.id,
+    changes: { improvedTitle: "Titre approuvé", tags: ["Kafka", "kafka"], collection: ["Backend", "Kafka"] },
+    rejected: ["description"]
+  });
+  const card = f.local["card:kafka"];
+  assert.equal(card.note, kafka.note);
+  assert.equal(card.title, kafka.title);
+  assert.equal(card.originalTitle, kafka.originalTitle);
+  assert.equal(card.status, kafka.status);
+  assert.equal(card.description, kafka.description);
+  assert.equal(card.improvedTitle, "Titre approuvé");
+  assert.equal(card.tagIds.length, 1);
+  assert.equal(f.local["library:catalog"].collections.length, 2);
+  await f.eval('resourceManager.update("kafka", { description: "Modification manuelle" })');
+  assert.equal((await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).stale, true);
+  invalid = true;
+  await assert.rejects(f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka", force: true }), { code: "SCHEMA_VALIDATION_FAILED" });
+  assert.equal((await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).result.id, first.id);
+  invalid = false;
+  await f.request("AI_ANALYZE_RESOURCE", { resourceId: "kafka", force: true });
+  const last = (await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).result;
+  assert.notEqual(last.id, first.id);
+  assert.equal(last.decisions.description, "rejected");
+  await assert.rejects(f.send("AI_REVIEW_ANALYSIS", {
+    resourceId: "kafka", revision: first.id, changes: { description: "Ancienne suggestion" }, rejected: []
+  }), { code: "ANALYSIS_CHANGED" });
+  await assert.rejects(f.send("AI_REVIEW_ANALYSIS", {
+    resourceId: "kafka", revision: last.id, changes: { note: "Écrasée" }, rejected: []
+  }), { code: "INVALID_REQUEST" });
+  await f.eval('resourceManager.remove("kafka")');
+  assert.equal(f.local["ai:analysis:kafka"], undefined);
+});
+
+test("automatic capture analysis requires opt-in and never submits stored excerpts", async () => {
+  const card = { ...kafka, captureMethod: "page", extractedContent: "Texte confidentiel" };
+  const f = fixture((_, options) => {
+    assert.ok(!options.body.includes("Texte confidentiel"));
+    return completion(JSON.stringify(suggestedAnalysis("METADATA_ONLY")));
+  }, { "card:kafka": card });
+  await f.start({ allowPageContent: true });
+  await f.eval('queueCapturedAnalyses({ "card:kafka": { newValue: { id: "kafka", captureMethod: "page", link: "https://kafka.apache.org/" } } }); captureAnalysisQueue');
+  assert.equal(f.calls.length, 0);
+  await f.send("AI_SAVE_SETTINGS", { settings: { enabled: true, model: gpt, autoAnalyze: true, allowPageContent: true } });
+  await f.eval('queueCapturedAnalyses({ "card:kafka": { newValue: { id: "kafka", captureMethod: "page", link: "https://docs.google.com/private" } } }); captureAnalysisQueue');
+  assert.equal(f.calls.length, 0);
+  await f.eval('queueCapturedAnalyses({ "card:kafka": { newValue: { id: "kafka", captureMethod: "page", link: "https://kafka.apache.org/" } } }); captureAnalysisQueue');
+  assert.equal(f.calls.length, 1);
+  assert.equal((await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).run.status, "COMPLETED");
 });
