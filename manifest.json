@@ -5,6 +5,7 @@
   "description": "Un carnet pour retrouver ce que vous voulez traiter plus tard.",
   "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
   "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["https://api.groq.com/*"],
   "background": {
     "service_worker": "background.js"
   },

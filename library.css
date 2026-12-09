@@ -77,6 +77,14 @@ html:has(body.library) { width: auto; min-width: 0; }
 .overview-sections button { display: block; max-width: 100%; text-align: start; overflow-wrap: anywhere; margin-block: 4px; }
 #overview progress { display: block; width: min(100%, 480px); accent-color: var(--accent-primary); }
 #settings { max-width: 420px; }
+#ai-settings { max-width: 720px; margin-block: 26px; padding-top: 16px; border-top: 1px solid var(--border); }
+#ai-settings .ai-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; }
+#ai-settings .check { display: flex; margin-block: 8px; }
+#ai-settings .form-actions { flex-wrap: wrap; }
+#ai-settings .ai-hint { color: var(--text-muted); }
+#ai-settings section { margin-block: 18px; border-top: 1px solid var(--border); padding-top: 8px; }
+#ai-status:empty, #ai-result-meta:empty { display: none; }
+#ai-result { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 #command-palette { width: min(520px, calc(100vw - 20px)); max-height: 82vh; }
 #palette-results { max-height: 55vh; overflow: auto; }
 #palette-results button { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; margin-block: 3px; }

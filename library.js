@@ -307,10 +307,14 @@ function renderResources() {
   const { mode, id } = libraryView;
   byId("overview").hidden = mode !== "overview";
   byId("settings").hidden = mode !== "settings";
+  byId("ai-settings").hidden = mode !== "settings";
   byId("tag-directory").hidden = mode !== "tags";
   byId("resource-browser").hidden = ["overview", "settings", "tags"].includes(mode);
   if (mode === "overview") return renderOverview();
-  if (mode === "settings") return renderSettings();
+  if (mode === "settings") {
+    renderSettings();
+    return openAISettings();
+  }
   if (mode === "tags") return renderTags(byId("directory-tags"), byId("directory-tag-search"));
   const filters = dashboardFilters();
   byId("state").disabled = mode === "archived";

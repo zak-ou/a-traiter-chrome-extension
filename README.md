@@ -68,6 +68,30 @@ Le formulaire permet de choisir le type, la priorité et le statut. Une note, un
 
 Un doublon est signalé quand l’URL correspond à une fiche existante, après retrait des paramètres de suivi courants. Tu peux l’ignorer, ouvrir la fiche existante, en mettre à jour le titre et le type en conservant ses notes, ou confirmer un enregistrement séparé.
 
+## Configuration IA avec Groq
+
+1. Crée une clé personnelle dans [Groq Console](https://console.groq.com/keys).
+2. Recharge l’extension dans `chrome://extensions`, puis ouvre **Ma bibliothèque → Paramètres → Intelligence artificielle**.
+3. Coche **Activer l’IA**, saisis la clé et enregistre. Accepte l’autorisation limitée à `https://api.groq.com/*`.
+4. Clique sur **Actualiser les modèles**. Choisis un modèle proposé, enregistre les réglages, puis clique sur **Tester la connexion**. Un succès signifie que le modèle figure dans la liste de ton projet et qu’il a généré la réponse de test attendue. La durée et les tokens retournés par Groq s’affichent.
+5. Dans **Atelier de test**, saisis « Explique Apache Kafka en trois phrases » et génère du texte. Essaie ensuite **Tester le JSON**. Le résultat validé contient `name`, `description`, `category` et `tags`. Le bouton **Annuler la requête** annule une demande en attente ou en cours. Tu peux effacer les résultats et l’historique technique séparément.
+
+La liste affiche les modèles de génération répertoriés par l’extension et présents dans le projet Groq. GPT-OSS 20B et 120B, Qwen 3.8 27B et Muse Spark Open utilisent JSON Schema. Llama 3.1 8B Instant et Llama 3.3 70B Versatile utilisent le mode JSON avec validation locale. Consulte les [modèles Groq](https://console.groq.com/docs/models) et la [documentation JSON](https://console.groq.com/docs/structured-outputs).
+
+Le service worker reçoit les messages de la bibliothèque et appelle `GET /openai/v1/models` et `POST /openai/v1/chat/completions`. Le délai maximal est réglable de 1 à 25 secondes. Une requête transitoire peut être retentée une fois par appel, en respectant `Retry-After` et le délai disponible. Une nouvelle tentative peut consommer des tokens. Après une interruption du service worker, la prochaine ouverture des réglages signale les requêtes inachevées dans les statistiques. Une nouvelle demande doit être lancée manuellement.
+
+### Clé et confidentialité
+
+L’IA est désactivée au départ. La clé est conservée dans `chrome.storage.session` pour les contextes de confiance. L’option **Conserver la clé après redémarrage** enregistre la clé dans une base IndexedDB de l’origine de l’extension, séparée de la bibliothèque et des paramètres. Le profil du navigateur ne constitue pas un coffre chiffré. Groq recommande un proxy de confiance pour un déploiement côté client. Ici, la clé personnelle est utilisée directement par l’extension autonome. **Supprimer la clé** efface ses deux emplacements.
+
+Seul le prompt saisi dans l’atelier ou le texte fixe du test de connexion est envoyé à Groq. La bibliothèque locale, les extraits capturés et les cookies ne sont pas transmis. L’autorisation d’envoyer des extraits est réservée à de futures fonctions. L’analyse automatique est indisponible. L’historique local garde jusqu’à 100 entrées de métadonnées et de consommation, sans prompts, réponses ni clés. [Guide de sécurité Groq](https://console.groq.com/docs/production-readiness/security-onboarding)
+
+### Vérification manuelle dans Chrome
+
+Avec ta clé personnelle, suis les cinq étapes de configuration. Vérifie aussi qu’une clé invalide déclenche le message prévu, qu’une demande peut être annulée, et que la suppression de la clé désactive les essais. Avec l’option de conservation décochée, redémarre Chrome et vérifie que les réglages restent disponibles et que la clé est absente. Réessaie avec l’option cochée pour vérifier la persistance, puis supprime la clé de test. Enfin, désactive l’IA et vérifie hors connexion que tu peux encore capturer du texte, importer des URL et rechercher la bibliothèque.
+
+Les tests automatisés utilisent des réponses simulées et n’exigent aucune clé personnelle. Lance `node --test tests/ai.test.cjs tests/resources.test.cjs`.
+
 ## Fonctionnalités
 
 - **Gestion complète des fiches** : créer, modifier, passer entre les statuts *À traiter* et *Traité*, et supprimer avec boîte de confirmation.

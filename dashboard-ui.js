@@ -259,7 +259,14 @@ function renderSettings() {
   chrome.storage.local.getBytesInUse?.(null).then(bytes => {
     storage.append(` · ${new Intl.NumberFormat("fr", { maximumFractionDigits: 1 }).format(bytes / 1024)} Kio`);
   }).catch(console.error);
-  view.replaceChildren(element("h3", "Général"), element("p", "Langue disponible · Français"),
+  const aiSettingsLink = element("a", "Accéder aux réglages IA");
+  aiSettingsLink.href = "#ai-settings";
+  aiSettingsLink.addEventListener("click", event => {
+    event.preventDefault();
+    byId("ai-settings").scrollIntoView({ block: "start" });
+    byId("ai-enabled").focus({ preventScroll: true });
+  });
+  view.replaceChildren(aiSettingsLink, element("h3", "Général"), element("p", "Langue disponible · Français"),
     selector("Page d’accueil", "home", Object.entries(viewLabels).filter(([key]) => key !== "settings")),
     selector("Affichage par défaut", "layout", [["list", "Liste"], ["grid", "Grille"], ["table", "Tableau"]]),
     element("h3", "Apparence"),

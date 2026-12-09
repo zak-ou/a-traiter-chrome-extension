@@ -1,4 +1,5 @@
 importScripts("card-storage.js", "resource-manager.js", "library-store.js", "preferences.js");
+importScripts("ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js");
 
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
@@ -102,6 +103,11 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (typeof message?.type === "string" && message.type.startsWith("AI_")) {
+    runAIMessage(message, sender).then(data => sendResponse({ ok: true, data }),
+      error => sendResponse({ ok: false, error: publicAIError(error) }));
+    return true;
+  }
   if (message?.type === "open-library" && sender.url === chrome.runtime.getURL("popup.html")) {
     serializeResourceWrite(async () => {
       const url = chrome.runtime.getURL("library.html");
