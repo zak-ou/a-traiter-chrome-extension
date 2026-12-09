@@ -3,6 +3,31 @@ const collectionIcons = { folder: "▣", book: "▤", code: "⌘", star: "✦", 
 const cleanName = value => String(value ?? "").trim().replace(/\s+/g, " ");
 const normalizedName = value => cleanName(value).normalize("NFC").toLocaleLowerCase("fr");
 const tagMatchKey = value => normalizedName(value).normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
+
+function suggestCaptureTags(catalog, { title, description, domain, type }, proposed = []) {
+  const catalogTags = catalog.tags || [];
+  const normalize = value => normalizeSearch(String(value || "")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const haystack = ` ${normalize([title, description, domain].filter(Boolean).join(" "))} `;
+  const existingMatches = catalogTags.filter(tag => {
+    const label = normalize(tag.name);
+    return label.length >= 2 && haystack.includes(` ${label} `);
+  }).sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name, "fr"));
+  const typeLabel = resourceTypes[resourceType(type)][0];
+  const source = String(domain || "").replace(/^www\./i, "").split(".").at(-2);
+  const names = proposed.length ? proposed : [
+    ...existingMatches.slice(0, 3).map(tag => tag.name),
+    ...(source && /^[a-z0-9-]+$/i.test(source) && !["co", "com", "org", "net"].includes(source) ? [source] : []),
+    typeLabel
+  ];
+  const seen = new Set();
+  return names.flatMap(name => {
+    const key = tagMatchKey(name);
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    const existing = catalogTags.find(tag => tagMatchKey(tag.name) === key);
+    return [existing ? { id: existing.id, name: existing.name } : { id: null, name: cleanName(name).slice(0, 60) }];
+  }).slice(0, 5);
+}
 const validColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 
 async function readLibrary(entries) {

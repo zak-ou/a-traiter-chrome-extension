@@ -79,11 +79,7 @@ async function generateCaptureDraft(job, provider, attempt, signal, key) {
     throw new AIError("SCHEMA_VALIDATION_FAILED");
   }
   const typeLabel = resourceTypes[draft.type][0];
-  const tagNames = draft.tags.length ? draft.tags : [typeLabel];
-  const suggestions = [...new Map(tagNames.map(name => [tagMatchKey(name), name.trim()])).values()].map(name => {
-    const existing = tags.find(tag => tagMatchKey(tag.name) === tagMatchKey(name));
-    return existing ? { id: existing.id, name: existing.name } : { id: null, name };
-  });
+  const suggestions = suggestCaptureTags({ tags }, { ...job.metadata, type: draft.type }, draft.tags);
   const collectionName = draft.newCollectionName.trim() || typeLabel;
   const existing = collections.find(item => item.id === draft.collectionId) || collections.find(item =>
     normalizedName(item.name) === normalizedName(collectionName));

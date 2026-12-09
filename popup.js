@@ -440,6 +440,7 @@ captureButton.addEventListener("click", () => captureForm(false));
 aiCaptureButton.addEventListener("click", () => captureForm(true));
 
 function showCaptureOrganization(draft = {}) {
+  aiOrganization.querySelector("legend").textContent = draft.local ? "Tags proposés localement" : "Classement proposé par l’IA";
   const list = aiOrganization.querySelector(".tag-options");
   list.replaceChildren();
   aiOrganizationChoices = [];
@@ -458,7 +459,7 @@ function showCaptureOrganization(draft = {}) {
       !cardPlacement.value.collectionId);
   }
   for (const tag of draft.tags || []) {
-    add(tag, "tag", `${tag.id ? "Tag existant" : "Nouveau tag"} · ${tag.name}`, true);
+    add(tag, "tag", `${tag.id ? "Tag existant" : "Nouveau tag"} · ${tag.name}`, !draft.local || Boolean(tag.id));
   }
   aiOrganization.hidden = aiOrganizationChoices.length === 0;
 }
@@ -497,10 +498,18 @@ async function captureForm(withAI) {
     const priority = form.elements.namedItem("priority");
     description.value ||= page.description || page.openGraphDescription || "";
     note.value ||= page.note || "";
+    const metadata = {
+      title: page.title.slice(0, 300), description: (page.description || page.openGraphDescription || "").slice(0, 900),
+      domain: getDomain(page.link).slice(0, 160), language: (page.language || "").slice(0, 32), type: typeInput.value
+    };
+    const localTags = () => showCaptureOrganization({ tags: suggestCaptureTags(popupCatalog, metadata), local: true });
     clearValidation();
     titleInput.focus();
-    if (withAI) {
+    if (!withAI) {
+      localTags();
+    } else {
       if (page.privatePage) {
+        localTags();
         feedback.textContent = "Page de connexion détectée. Tu peux enregistrer la fiche manuellement.";
         return;
       }
@@ -510,13 +519,10 @@ async function captureForm(withAI) {
       const baseline = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
       feedback.textContent = "Préremplissage IA en cours…";
       try {
-        const result = await chrome.runtime.sendMessage({
-          type: "AI_PREFILL_CAPTURE", requestId: crypto.randomUUID(),
-          metadata: {
-            title: page.title.slice(0, 300), description: (page.description || page.openGraphDescription || "").slice(0, 900),
-            domain: getDomain(page.link).slice(0, 160), language: (page.language || "").slice(0, 32), type: typeInput.value
-          }
-        }).catch(() => undefined);
+        const message = {
+          type: "AI_PREFILL_CAPTURE", requestId: crypto.randomUUID(), metadata
+        };
+        const result = await chrome.runtime.sendMessage(message).catch(() => undefined);
         if (!stillAvailable() || linkInput.value !== page.link) return;
         if (typeof result?.ok !== "boolean") {
           throw new Error("Le service de l’extension n’a pas répondu. Recharge À traiter dans chrome://extensions, puis rouvre le popup.");
@@ -529,7 +535,10 @@ async function captureForm(withAI) {
         showCaptureOrganization(result.data.structuredData);
         feedback.textContent = "Fiche prête à vérifier. Clique sur Enregistrer pour la conserver.";
       } catch (error) {
-        if (stillAvailable()) feedback.textContent = `${error.message} Les champs de la page restent disponibles.`;
+        if (stillAvailable() && linkInput.value === page.link) {
+          localTags();
+          feedback.textContent = `${error.message} Tu peux utiliser les tags proposés localement.`;
+        }
       }
     }
   } catch (error) {

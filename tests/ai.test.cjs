@@ -248,6 +248,18 @@ test("approved draft organization reuses tags and the collection during concurre
   assert.equal(f.local["card:" + a.id].newTagNames, undefined);
 });
 
+test("local capture tags prefer library matches and use the site and type without a provider", async () => {
+  const f = fixture(() => assert.fail("No network necessary"));
+  const existing = await f.eval('tagManager.save({ name: "Spring Boot" })');
+  const tags = await f.eval(`(async () => suggestCaptureTags(await readLibrary(), {
+    title: "Guide SPRING BOOT", description: "Tutoriel", domain: "docs.spring.io", type: "DOCUMENTATION"
+  }))()`);
+  assert.equal(tags[0].id, existing.id);
+  assert.ok(tags.some(tag => tag.name === "spring"));
+  assert.ok(tags.some(tag => tag.name === "Documentation"));
+  assert.equal(f.calls.length, 0);
+});
+
 test("analysis uses one structured call, ranks local labels and never sends notes or full URLs", async () => {
   const f = fixture((_, options) => {
     const body = JSON.parse(options.body);
