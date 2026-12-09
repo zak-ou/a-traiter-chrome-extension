@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bibliothèque · À traiter</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="library.css">
+  <script src="card-storage.js" defer></script>
+  <script src="resource-manager.js" defer></script>
+  <script src="library-store.js" defer></script>
+  <script src="library-controls.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body class="library">
+  <header class="topbar"><h1>Bibliothèque</h1><span>À traiter</span></header>
+  <div class="library-layout">
+    <aside aria-label="Navigation de la bibliothèque">
+      <nav id="library-nav" aria-label="Vues"></nav>
+      <section aria-labelledby="collections-heading">
+        <div class="section-line"><h2 id="collections-heading">Collections</h2><button type="button" id="new-collection">Créer</button></div>
+        <div id="collection-tree"></div>
+      </section>
+      <section aria-labelledby="tags-heading">
+        <div class="section-line"><h2 id="tags-heading">Tags</h2><button type="button" id="new-tag">Créer</button></div>
+        <input id="tag-search" type="search" aria-label="Rechercher des tags" placeholder="Rechercher des tags">
+        <div id="tag-list"></div>
+      </section>
+    </aside>
+    <main>
+      <nav id="breadcrumbs" aria-label="Fil d’Ariane"></nav>
+      <h2 id="view-title">Toutes les ressources</h2>
+      <p id="library-message" role="status">Chargement…</p>
+      <div class="library-filters">
+        <label>Rechercher<input id="query" type="search"></label>
+        <label>Type<select id="kind"><option value="">Tous</option></select></label>
+        <label>Statut<select id="state"><option value="">Tous</option></select></label>
+        <label>Priorité<select id="rank"><option value="">Toutes</option></select></label>
+        <label class="check"><input type="checkbox" id="only-favorites"> Favoris</label>
+        <label class="check"><input type="checkbox" id="descendants" checked> Inclure les sous-collections</label>
+        <details>
+          <summary>Filtres par tags</summary>
+          <label>Correspondance<select id="tag-mode"><option value="AND">Tous les tags</option><option value="OR">Au moins un tag</option></select></label>
+          <label class="check"><input type="checkbox" id="without-tags"> Sans tags</label>
+          <div id="tag-filter"></div>
+        </details>
+      </div>
+      <div class="selection-bar">
+        <label class="check"><input type="checkbox" id="all-resources"> Tout sélectionner dans cette vue</label>
+        <button id="bulk-edit" type="button" disabled>Actions groupées</button>
+      </div>
+      <ul id="library-resources" class="cards"></ul>
+    </main>
+  </div>
+  <dialog id="library-dialog" aria-labelledby="dialog-heading">
+    <h2 id="dialog-heading"></h2>
+    <form id="library-form">
+      <div id="dialog-fields"></div>
+      <p id="dialog-error" role="status"></p>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary" id="dialog-submit">Enregistrer</button>
+        <button type="button" id="dialog-cancel">Annuler</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

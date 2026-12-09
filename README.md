@@ -24,6 +24,18 @@ Coche **Mettre les captures en pause** dans le popup pour désactiver la capture
 
 Pour désactiver toute l’extension, utilise son interrupteur dans `chrome://extensions`.
 
+## Collections et tags
+
+Depuis le popup, ouvre **Bibliothèque** pour naviguer entre toutes les ressources, les fiches non classées, les favoris et les archives. **Inbox · Non classées** regroupe les ressources sans collection, quel que soit leur statut de traitement. Le chemin cliquable au-dessus de la liste permet de remonter dans l’arborescence.
+
+- Crée une collection ou une sous-collection et choisis son nom, sa description, sa couleur, son icône et son ordre. Le menu **Actions** permet de la modifier, de la déplacer, de la fusionner ou de la supprimer.
+- À la suppression d’une collection, choisis où déplacer ses ressources et ses sous-collections. Lors d’une fusion, l’aperçu indique le nombre d’éléments concernés et demande un nouveau nom pour chaque sous-collection en conflit.
+- Les tags sont partagés entre les fiches. La liste affiche d’abord les plus utilisés et indique les tags inutilisés. En saisissant un nom dans un sélecteur, tu peux choisir un tag existant ou en créer un.
+- Sélectionne plusieurs ressources pour les déplacer, ajouter ou retirer des tags, changer leur statut ou leur priorité, les mettre en favoris ou les archiver. Tu peux aussi faire glisser une collection ou les ressources sélectionnées vers une collection. Les menus offrent les mêmes destinations au clavier. L’ordre entre collections s’ajuste dans leur formulaire.
+- Dans le popup, **Classer** ouvre les champs de collection et de tags. En capture multiple, choisis une collection et des tags communs, puis ajoute les tags propres à chaque ressource dans sa ligne.
+
+Les filtres de la bibliothèque se combinent avec la collection et ses descendants. Pour les tags, **Tous les tags** exige qu’ils soient tous présents, **Au moins un tag** accepte une correspondance partielle, et **Sans tags** isole les fiches sans tag.
+
 ## Gérer et capturer des ressources
 
 Le formulaire permet de choisir le type, la priorité et le statut. Une note, un bug ou une idée de projet peut être enregistré sans URL. Dans la liste, tu peux ajouter un favori, archiver une fiche ou la restaurer depuis **Archives**. La recherche porte aussi sur la description et le domaine. Les filtres par type, statut, priorité et favoris se combinent avec le tri par date d’ajout, modification ou titre.
@@ -72,7 +84,9 @@ Le schéma de ressource version 2 conserve les clés `card:<id>` et les champs e
 
 `resource-manager.js` centralise les opérations métier. `metadata-extractor.js` extrait les métadonnées et propose un type via des règles locales. `batch-capture.js` gère la prévisualisation et la validation des sélections. Les nouvelles fiches d’un lot partagent un identifiant de capture. Pour les liens extraits d’une page, le lot conserve aussi le titre et l’URL de la source.
 
-Les collections et tags pourront avoir leurs propres identifiants locaux. Les paramètres IA, les traitements en file, les conversations et l’historique d’actions seront stockés séparément des fiches dans les phases prévues. Cette première phase conserve `chrome.storage.local`. Le choix d’IndexedDB pourra être réévalué au moment d’ajouter la recherche et les opérations en masse.
+Le catalogue versionné `library:catalog` conserve les collections et les tags avec des identifiants stables. Chaque fiche `card:<id>` référence sa collection via `collectionId` et ses tags via `tagIds`. Les anciens tableaux `tags` contenant des noms sont convertis lors de l’ouverture du popup ou de la bibliothèque. Les références inconnues sont traitées comme absentes dans les vues. Les déplacements, fusions, suppressions et actions groupées valident leurs destinations puis enregistrent les changements en un seul appel à `chrome.storage.local.set`. Les écritures liées au rangement sont sérialisées entre pages d’extension par Web Locks lorsqu’il est disponible.
+
+`library-store.js` expose les opérations métier et une vue structurée de la bibliothèque. `library-controls.js` fournit les sélecteurs réutilisés entre le popup et l’onglet dédié. Les compteurs sont calculés à la lecture.
 
 ### Vérifier une mise à jour
 
@@ -84,6 +98,10 @@ Les collections et tags pourront avoir leurs propres identifiants locaux. Les pa
 6. Colle deux URL valides, une ligne invalide et une variante d’une URL avec `utm_source=test`. Vérifie le compte des entrées ignorées. Si la fiche existe déjà, teste la mise à jour avec une note personnelle déjà renseignée.
 7. Ouvre deux onglets Web et un onglet interne à Chrome. Lance **Choisir des onglets ouverts**, autorise l’accès et enregistre un seul des deux onglets Web. Vérifie qu’il persiste après réouverture du popup.
 8. Hors connexion, crée une note sans URL, modifie sa priorité, ajoute-la aux favoris, archive-la puis restaure-la. Vérifie les filtres et le tri.
+9. Dans la bibliothèque, crée **Développement › Backend › Kafka**. Classe deux ressources dans Kafka, puis active et désactive **Inclure les sous-collections** depuis Backend pour vérifier les résultats. Essaie de déplacer Développement dans Kafka. L’opération doit être refusée.
+10. Crée deux collections contenant chacune une sous-collection nommée **Docs**. Fusionne-les, saisis un nouveau nom pour résoudre le conflit, puis vérifie le chemin et les notes des ressources. Supprime ensuite la collection cible en choisissant des destinations pour les ressources et les sous-collections.
+11. Crée deux tags, assigne-les à plusieurs fiches et teste **Tous les tags**, **Au moins un tag** et **Sans tags**. Fusionne les tags, puis supprime le tag restant. Les fiches doivent rester disponibles.
+12. Dans le popup, importe deux URL, applique une collection et un tag communs, puis ajoute un tag propre à une ligne. Rouvre le popup et la bibliothèque pour vérifier les affectations et la provenance. Teste aussi un déplacement groupé et un déplacement par glisser-déposer.
 
 ### Tests automatisés
 

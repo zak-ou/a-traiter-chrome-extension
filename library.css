@@ -1,0 +1,28 @@
+.library { width: auto; max-width: 1150px; margin: auto; padding: 24px; }
+.library h1, .library h2 { margin: 0; }
+.library-layout { display: grid; grid-template-columns: minmax(225px, 285px) minmax(0, 1fr); gap: 26px; margin-top: 20px; }
+.library aside { min-width: 0; }
+.library aside section { margin-top: 22px; }
+.library .section-line, .library .selection-bar, #breadcrumbs, #library-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.library .section-line { justify-content: space-between; margin-bottom: 8px; }
+.library .selection-bar { margin-top: 12px; justify-content: space-between; }
+.library .library-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
+.library .check { display: inline-flex; gap: 6px; align-items: center; }
+.library input[type="checkbox"], .library input[type="color"] { width: auto; }
+.library .cards li { overflow-wrap: anywhere; }
+.library .tree-item { margin-top: 5px; }
+.library .tree-children { margin-inline-start: 12px; }
+.library .tree-row { display: flex; align-items: center; gap: 4px; }
+.library .tree-row > button:first-of-type { flex: 1; text-align: start; min-width: 0; overflow-wrap: anywhere; }
+.library summary { cursor: pointer; }
+.library summary:focus-visible { outline: 2px solid currentColor; }
+.library .menu-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.library [aria-current="page"] { font-weight: 700; text-decoration: underline; }
+.library .entity-color { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: 4px; }
+.library .tag-options { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+.library #library-dialog { width: min(520px, calc(100vw - 24px)); max-height: 90vh; }
+.library #dialog-fields > * { margin-block: 8px; }
+.library #dialog-error:empty { display: none; }
+.library .card-actions { display: flex; flex-wrap: wrap; }
+.library .drop-target { outline: 2px dashed currentColor; outline-offset: 2px; }
+@media (max-width: 650px) { .library-layout { grid-template-columns: 1fr; } }

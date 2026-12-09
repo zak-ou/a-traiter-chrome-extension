@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="popup.css">
   <script src="card-storage.js" defer></script>
   <script src="resource-manager.js" defer></script>
+  <script src="library-store.js" defer></script>
+  <script src="library-controls.js" defer></script>
   <script src="metadata-extractor.js" defer></script>
   <script src="popup.js" defer></script>
   <script src="batch-capture.js" defer></script>
@@ -31,6 +33,7 @@
     </label>
 
     <p class="feedback" role="status"></p>
+    <a href="library.html" target="_blank">Ouvrir la bibliothèque</a>
     <details class="capture-tools">
       <summary>Capturer plusieurs ressources</summary>
       <button id="capture-links" type="button" disabled>Capturer les ressources de cette page</button>
@@ -78,6 +81,10 @@
         </div>
       </details>
 
+      <details>
+        <summary>Collection et tags</summary>
+        <div id="card-placement"></div>
+      </details>
       <div class="form-actions">
         <button type="submit" class="btn-primary" disabled>Enregistrer</button>
         <button id="cancel-edit" type="button" hidden>Annuler</button>
@@ -134,6 +141,10 @@
       <input id="batch-search" type="search">
       <label class="capture-setting"><input id="batch-all" type="checkbox"> Tout sélectionner (liens affichés)</label>
       <p id="batch-count" role="status"></p>
+      <details id="batch-organization">
+        <summary>Collection et tags communs</summary>
+        <div id="batch-placement"></div>
+      </details>
       <ul id="batch-list"></ul>
     </div>
     <div class="form-actions">

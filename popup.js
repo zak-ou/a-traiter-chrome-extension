@@ -21,9 +21,12 @@ const sortFilter = document.querySelector("#sort");
 const emptyMessage = document.querySelector(".empty");
 const cardList = document.querySelector(".cards");
 const cards = new Map();
+const cardPlacement = placementControls(document.querySelector("#card-placement"));
+let popupCatalog = { collections: [], tags: [] };
 let activeView = "pending";
 let listMessage = "Chargement des fiches…";
 let editingId = null;
+let editSnapshot = null;
 let deletingId = null;
 let capturedPage = null;
 
@@ -194,6 +197,12 @@ function createCardElement(card) {
     feedback.textContent = archived ? "Fiche restaurée." : "Fiche archivée.";
   }, "Impossible de modifier l’archive."));
   actions.append(editButton, favoriteButton);
+  actions.append(createAction("Classer", () => {
+    startEdit(card);
+    const placement = document.querySelector("#card-placement");
+    placement.closest("details").open = true;
+    placement.querySelector("select").focus();
+  }));
   if (!archived) actions.append(statusButton);
   actions.append(archiveButton, deleteButton);
   item.append(actions);
@@ -236,6 +245,7 @@ function startEdit(card) {
     return;
   }
   editingId = card.id;
+  editSnapshot = card;
   capturedPage = null;
   formTitle.textContent = "Modifier la fiche";
   captureButton.hidden = true;
@@ -244,6 +254,7 @@ function startEdit(card) {
     form.elements.namedItem(field).value = card[field] || "";
   }
   typeInput.value = resourceType(card.type);
+  cardPlacement.value = card;
   clearValidation();
   window.scrollTo({ top: 0, behavior: "smooth" });
   titleInput.focus();
@@ -251,8 +262,10 @@ function startEdit(card) {
 
 function resetForm({ close = false } = {}) {
   editingId = null;
+  editSnapshot = null;
   capturedPage = null;
   form.reset();
+  cardPlacement.value = {};
   typeInput.value = "OTHER";
   clearValidation();
   formTitle.textContent = "Nouvelle fiche";
@@ -310,7 +323,10 @@ deleteDialog.addEventListener("close", () => {
 
 async function loadCards() {
   try {
+    await migrateLibraryTags();
     const entries = await chrome.storage.local.get(null);
+    popupCatalog = entries[libraryKey] || { collections: [], tags: [] };
+    cardPlacement.refresh(popupCatalog);
     pauseCapture.checked = entries[capturePausedKey] === true;
     pauseCapture.disabled = false;
     updateCaptureButton();
@@ -328,6 +344,11 @@ async function loadCards() {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
+  if (changes[libraryKey]) {
+    popupCatalog = changes[libraryKey].newValue || { collections: [], tags: [] };
+    cardPlacement.refresh(popupCatalog);
+    document.dispatchEvent(new Event("catalogchange"));
+  }
   if (changes[capturePausedKey]) {
     pauseCapture.checked = changes[capturePausedKey].newValue === true;
     updateCaptureButton();
@@ -421,6 +442,7 @@ form.addEventListener("submit", async event => {
 
   const existingCard = cards.get(editingId);
   const details = {
+    ...cardPlacement.value,
     ...(capturedPage?.link === link ? {
       ...capturedPage, originalTitle: capturedPage.title, captureMethod: "page"
     } : {}),
@@ -432,17 +454,23 @@ form.addEventListener("submit", async event => {
     note: fields.get("note").trim(),
     link
   };
-  if (details.status === "ARCHIVED" && existingCard?.status !== "ARCHIVED") {
+  if (details.status === "ARCHIVED" && editSnapshot?.status !== "ARCHIVED") {
     details.previousStatus = existingCard?.status || "INBOX";
   }
-  if (existingCard && existingCard.link !== link) details.favicon = "";
-  if (link !== existingCard?.link && findDuplicate(cards.values(), link, editingId)) {
-    showDuplicateReview(details, editingId);
+  if (editSnapshot && editSnapshot.link !== link) details.favicon = "";
+  const changes = editSnapshot ? Object.fromEntries(Object.entries(details).filter(([key, value]) => {
+    const previous = key === "type" ? resourceType(editSnapshot.type) : editSnapshot[key];
+    if (key === "tagIds") return JSON.stringify(value) !== JSON.stringify(previous || []);
+    if (key === "description") return value !== (previous || "");
+    return value !== previous;
+  })) : details;
+  if ((!editSnapshot || Object.hasOwn(changes, "link")) && findDuplicate(cards.values(), link, editingId)) {
+    showDuplicateReview(editSnapshot ? { ...changes, title, type: details.type, link } : details, editingId);
     return;
   }
 
   await runMutation(async () => {
-    const resource = existingCard ? await resourceManager.update(existingCard.id, details) : await resourceManager.create(details);
+    const resource = editingId ? await resourceManager.update(editingId, changes) : await resourceManager.create(details);
     cards.set(resource.id, resource);
     resetForm({ close: true });
     showView(resourceView(resource.status));

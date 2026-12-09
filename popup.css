@@ -671,3 +671,6 @@ dialog form {
 #batch-list input[type="checkbox"] { width: auto; }
 #batch-list input[type="text"], #batch-list select { margin: 4px 0; }
 #batch-count { font-variant-numeric: tabular-nums; }
+.tag-options { display: grid; gap: 4px; max-height: 10rem; overflow: auto; margin: 6px 0; }
+.tag-options label { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.tag-options input[type="checkbox"] { width: auto; margin: 0; }

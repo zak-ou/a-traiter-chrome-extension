@@ -1,0 +1,248 @@
+const libraryKey = "library:catalog";
+const collectionIcons = { folder: "▣", book: "▤", code: "⌘", star: "✦", idea: "◇" };
+const cleanName = value => String(value ?? "").trim().replace(/\s+/g, " ");
+const normalizedName = value => cleanName(value).normalize("NFC").toLocaleLowerCase("fr");
+const validColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+
+async function readLibrary() {
+  const entries = await chrome.storage.local.get(null);
+  const catalog = entries[libraryKey] || {};
+  return {
+    collections: catalog.collections || [],
+    tags: catalog.tags || [],
+    resources: Object.entries(entries).filter(([key, value]) => key.startsWith(cardKeyPrefix) && value)
+      .map(([, value]) => readResource(value))
+  };
+}
+
+function mutateLibrary(change) {
+  return serializeResourceWrite(async () => {
+    const state = await readLibrary();
+    const affected = new Set();
+    const result = change(state, affected);
+    const updatedAt = Date.now();
+    const entries = { [libraryKey]: { version: 1, collections: state.collections, tags: state.tags } };
+    for (const card of affected) entries[cardKeyPrefix + card.id] = { ...card, updatedAt };
+    await chrome.storage.local.set(entries);
+    return result;
+  });
+}
+
+async function validateResourcePlacement({ collectionId, tagIds }) {
+  const { collections = [], tags = [] } = (await chrome.storage.local.get(libraryKey))[libraryKey] || {};
+  if (collectionId && !collections.some(item => item.id === collectionId)) throw new Error("La collection a été supprimée.");
+  if (tagIds?.some(id => !tags.some(item => item.id === id))) throw new Error("Un tag a été supprimé.");
+}
+
+function childrenOf(collections, parentId) {
+  return collections.filter(item => item.parentId === parentId)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "fr"));
+}
+
+function pathTo(collections, id) {
+  const path = [];
+  const seen = new Set();
+  while (id && !seen.has(id)) {
+    const item = collections.find(entry => entry.id === id);
+    if (!item) break;
+    path.unshift(item);
+    seen.add(id);
+    id = item.parentId;
+  }
+  return path;
+}
+
+function descendantsOf(collections, id) {
+  return collections.filter(item => item.id !== id && pathTo(collections, item.id).some(parent => parent.id === id));
+}
+
+function collectionTree(collections, parentId = null) {
+  return childrenOf(collections, parentId).map(item => ({ ...item, children: collectionTree(collections, item.id) }));
+}
+
+function requireItem(items, id) {
+  const item = items.find(entry => entry.id === id);
+  if (!item) throw new Error("Cet élément a été supprimé.");
+  return item;
+}
+
+function validateCollection(collections, item) {
+  if (!item.name) throw new Error("Saisis un nom de collection.");
+  if (item.parentId) {
+    requireItem(collections, item.parentId);
+    if (pathTo(collections, item.parentId).some(parent => parent.id === item.id)) {
+      throw new Error("Cette destination créerait une boucle.");
+    }
+  }
+  if (collections.some(other => other.id !== item.id && other.parentId === item.parentId &&
+      normalizedName(other.name) === normalizedName(item.name))) {
+    throw new Error(`Une collection « ${item.name} » existe déjà à cet emplacement.`);
+  }
+}
+
+function transferCollection(state, affected, id, { resourceTarget, childTarget, childNames = {} }) {
+  requireItem(state.collections, id);
+  for (const target of [resourceTarget, childTarget]) {
+    if (!target) continue;
+    requireItem(state.collections, target);
+    if (pathTo(state.collections, target).some(item => item.id === id)) {
+      throw new Error("Choisis une destination hors de la branche supprimée.");
+    }
+  }
+  const children = childrenOf(state.collections, id);
+  state.collections = state.collections.filter(item => item.id !== id && item.parentId !== id);
+  for (const child of children) {
+    const item = { ...child, parentId: childTarget, name: cleanName(childNames[child.id] ?? child.name), updatedAt: Date.now() };
+    validateCollection(state.collections, item);
+    state.collections.push(item);
+  }
+  for (const card of state.resources) {
+    if (card.collectionId !== id) continue;
+    card.collectionId = resourceTarget;
+    affected.add(card);
+  }
+}
+
+const collectionManager = {
+  async getAll() { return (await readLibrary()).collections; },
+  async get(id) { return (await this.getAll()).find(item => item.id === id); },
+  async getChildren(id) { return childrenOf(await this.getAll(), id); },
+  async getDescendants(id) { return descendantsOf(await this.getAll(), id); },
+  async getAncestors(id) { return (await this.getPath(id)).slice(0, -1); },
+  async getPath(id) { return pathTo(await this.getAll(), id); },
+  async getTree() { return collectionTree(await this.getAll()); },
+  async getResources(id, includeDescendants = false) {
+    const state = await readLibrary();
+    return libraryResources(state, { collectionId: id, includeDescendants });
+  },
+  save(details, id) {
+    return mutateLibrary(state => {
+      const existing = id ? requireItem(state.collections, id) : { id: crypto.randomUUID(), createdAt: Date.now() };
+      const values = { ...existing, ...details };
+      const collection = {
+        ...existing, name: cleanName(values.name), description: String(values.description || "").trim(),
+        parentId: values.parentId || null, color: validColor(values.color, "#6366f1"),
+        icon: Object.hasOwn(collectionIcons, values.icon) ? values.icon : "folder",
+        sortOrder: Number.isFinite(values.sortOrder) ? values.sortOrder : 0, updatedAt: Date.now()
+      };
+      validateCollection(state.collections, collection);
+      state.collections = [...state.collections.filter(item => item.id !== existing.id), collection];
+      return collection;
+    });
+  },
+  move(id, parentId) { return this.save({ parentId }, id); },
+  remove(id, options) { return mutateLibrary((state, affected) => transferCollection(state, affected, id, options)); },
+  merge(id, target, childNames) {
+    if (!target) throw new Error("Choisis une collection cible.");
+    return this.remove(id, { resourceTarget: target, childTarget: target, childNames });
+  }
+};
+
+function saveTagRecord(state, details, id) {
+  const current = id ? requireItem(state.tags, id) : { id: crypto.randomUUID(), createdAt: Date.now() };
+  const values = { ...current, ...details };
+  const name = cleanName(values.name);
+  if (!name) throw new Error("Saisis un nom de tag.");
+  if (state.tags.some(tag => tag.id !== id && tag.normalizedName === normalizedName(name))) {
+    throw new Error("Ce tag existe déjà.");
+  }
+  const tag = {
+    ...current, name, normalizedName: normalizedName(name), color: validColor(values.color, "#22a06b"),
+    description: String(values.description || "").trim(), updatedAt: Date.now()
+  };
+  state.tags = [...state.tags.filter(item => item.id !== tag.id), tag];
+  return tag;
+}
+
+const tagManager = {
+  async getAll() { return (await readLibrary()).tags; },
+  async get(id) { return (await this.getAll()).find(tag => tag.id === id); },
+  async find(name) { return (await this.getAll()).find(tag => tag.normalizedName === normalizedName(name)); },
+  async search(query) { return (await this.getAll()).filter(tag => tag.normalizedName.includes(normalizedName(query))); },
+  async getResources(id) { return (await readLibrary()).resources.filter(card => card.tagIds?.includes(id)); },
+  async forResource(id) {
+    const state = await readLibrary();
+    const card = requireItem(state.resources, id);
+    return state.tags.filter(tag => card.tagIds?.includes(tag.id));
+  },
+  async popular() {
+    const { tags, resources } = await readLibrary();
+    return tags.map(tag => ({ ...tag, count: resources.filter(card => card.tagIds?.includes(tag.id)).length }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fr"));
+  },
+  save(details, id) { return mutateLibrary(state => saveTagRecord(state, details, id)); },
+  remove(id) { return this.merge(id, null); },
+  merge(id, target) {
+    return mutateLibrary((state, affected) => {
+      requireItem(state.tags, id);
+      if (target === id) throw new Error("Choisis un autre tag.");
+      if (target) requireItem(state.tags, target);
+      state.tags = state.tags.filter(tag => tag.id !== id);
+      for (const card of state.resources) {
+        if (!card.tagIds?.includes(id)) continue;
+        card.tagIds = [...new Set(card.tagIds.flatMap(tag => tag === id ? (target ? [target] : []) : [tag]))];
+        affected.add(card);
+      }
+    });
+  },
+  assign(resourceId, tagId) { return changeResources([resourceId], { addTags: [tagId] }); },
+  unassign(resourceId, tagId) { return changeResources([resourceId], { removeTags: [tagId] }); }
+};
+
+function changeResources(ids, changes) {
+  return mutateLibrary((state, affected) => {
+    if (changes.collectionId) requireItem(state.collections, changes.collectionId);
+    for (const id of [...changes.addTags || [], ...changes.removeTags || []]) requireItem(state.tags, id);
+    if (changes.status && !Object.hasOwn(resourceStatuses, changes.status)) throw new Error("Statut invalide.");
+    if (changes.priority && !Object.hasOwn(resourcePriorities, changes.priority)) throw new Error("Priorité invalide.");
+    for (const id of new Set(ids)) {
+      const card = requireItem(state.resources, id);
+      for (const field of ["collectionId", "priority", "favorite"]) {
+        if (Object.hasOwn(changes, field)) card[field] = changes[field];
+      }
+      if (changes.addTags || changes.removeTags) {
+        card.tagIds = [...new Set([...(card.tagIds || []), ...(changes.addTags || [])])]
+          .filter(tag => !changes.removeTags?.includes(tag));
+      }
+      if (changes.status && changes.status !== card.status) {
+        card.previousStatus = changes.status === "ARCHIVED" ? card.status : null;
+        card.status = changes.status;
+      }
+      affected.add(card);
+    }
+  });
+}
+
+function libraryResources(state, { collectionId, includeDescendants, tagIds = [], tagMode = "AND", withoutTags } = {}) {
+  const collections = new Set(state.collections.map(item => item.id));
+  const tags = new Set(state.tags.map(item => item.id));
+  const descendants = new Set(includeDescendants && collectionId ? descendantsOf(state.collections, collectionId).map(item => item.id) : []);
+  return state.resources.filter(card => {
+    const collection = collections.has(card.collectionId) ? card.collectionId : null;
+    const assigned = (card.tagIds || []).filter(id => tags.has(id));
+    if (collectionId !== undefined && collection !== collectionId && !descendants.has(collection)) return false;
+    if (withoutTags) return assigned.length === 0;
+    if (!tagIds.length) return true;
+    return tagMode === "OR" ? tagIds.some(id => assigned.includes(id)) : tagIds.every(id => assigned.includes(id));
+  });
+}
+
+async function getLibraryOverview() {
+  const state = await readLibrary();
+  return { collections: collectionTree(state.collections), tags: state.tags, unclassified: libraryResources(state, { collectionId: null }) };
+}
+
+async function migrateLibraryTags() {
+  const state = await readLibrary();
+  if (!state.resources.some(card => Array.isArray(card.tags))) return;
+  await mutateLibrary((latest, affected) => {
+    for (const card of latest.resources) {
+      if (!Array.isArray(card.tags)) continue;
+      const ids = card.tags.filter(name => typeof name === "string" && cleanName(name)).map(name =>
+        (latest.tags.find(tag => tag.normalizedName === normalizedName(name)) || saveTagRecord(latest, { name })).id);
+      card.tagIds = [...new Set([...(card.tagIds || []), ...ids])];
+      delete card.tags;
+      affected.add(card);
+    }
+  });
+}

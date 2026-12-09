@@ -28,10 +28,10 @@ function normalizeSearch(value) {
   return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 }
 
-function filterResources(resources, { view, query, type, status, priority, favorite, sort }) {
+function filterResources(resources, { view, query = "", type, status, priority, favorite, sort }) {
   const search = normalizeSearch(query.trim());
   return [...resources].filter(card =>
-    resourceView(card.status) === view &&
+    (!view || resourceView(card.status) === view) &&
     (!type || resourceType(card.type) === type) &&
     (!status || card.status === status) &&
     (!priority || card.priority === priority) &&
@@ -64,6 +64,8 @@ function findDuplicate(cards, link, excludedId) {
 
 let resourceWriteQueue = Promise.resolve();
 function serializeResourceWrite(action) {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request("a-traiter-library", action);
   const result = resourceWriteQueue.then(action);
   resourceWriteQueue = result.catch(() => {});
   return result;
@@ -76,12 +78,19 @@ const resourceManager = {
     return value ? readResource(value) : null;
   },
   create(details) {
-    return writeCard(newCard(details));
+    if (!details.collectionId && !details.tagIds?.length) return writeCard(newCard(details));
+    return serializeResourceWrite(async () => {
+      await validateResourcePlacement(details);
+      return writeCard(newCard(details));
+    });
   },
   async update(id, details) {
     return serializeResourceWrite(async () => {
       const current = await this.get(id);
       if (!current) throw new Error("Resource not found");
+      if (Object.hasOwn(details, "collectionId") || Object.hasOwn(details, "tagIds")) {
+        await validateResourcePlacement(details);
+      }
       return writeCard({ ...current, ...details, id, createdAt: current.createdAt });
     });
   },
@@ -108,6 +117,7 @@ const resourceManager = {
         const current = updateId ? await this.get(updateId) : null;
         if (updateId && !current) throw new Error("Resource not found");
         const details = { ...candidate, ...provenance, captureBatchId };
+        if (!current && (details.collectionId || details.tagIds?.length)) await validateResourcePlacement(details);
         records.push(current ? { ...current, title: details.title, type: details.type } : newCard(details));
       }
       return writeCards(records);

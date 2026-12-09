@@ -17,7 +17,7 @@ function fixture(initial = {}, page = {}) {
     fetch() { assert.fail("Unexpected network access"); },
     ...page
   });
-  for (const file of ["card-storage.js", "resource-manager.js", "metadata-extractor.js"]) {
+  for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "metadata-extractor.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", file), "utf8"), context);
   }
   return { storage, run: code => vm.runInContext(code, context) };
@@ -118,4 +118,92 @@ test("search and combine view, type, status, priority and favorite filters", () 
     { title: "C", note: "réseau", type: "BUG", status: "INBOX", favorite: false, priority: "HIGH" }
   ], { view: "pending", query: "RESEAU", type: "BUG", status: "INBOX", priority: "HIGH", favorite: true, sort: "title" })`);
   assert.equal([...result].map(card => card.title).join(","), "A,Z");
+});
+
+test("collection hierarchy, ordering, rename, move, and constraint validation", async () => {
+  const { run } = fixture();
+  const root = await run('collectionManager.save({ name: "  Développement  " })');
+  const child = await run(`collectionManager.save({ name: "Java", parentId: "${root.id}" })`);
+  await assert.rejects(run(`collectionManager.save({ name: " JAVA ", parentId: "${root.id}" })`), /existe/);
+  await assert.rejects(run(`collectionManager.move("${root.id}", "${child.id}")`), /boucle/);
+  await assert.rejects(run(`collectionManager.move("${child.id}", "missing")`), /supprimé/);
+  await run(`collectionManager.save({ name: "Backend", sortOrder: 5 }, "${root.id}")`);
+  assert.equal((await run(`collectionManager.getPath("${child.id}")`)).map(item => item.name).join("/"), "Backend/Java");
+  await run(`collectionManager.move("${child.id}", null)`);
+  assert.equal((await run("collectionManager.getTree()"))[0].id, child.id);
+});
+
+test("collection merge resolves child conflicts explicitly and deletion moves resources without losing content", async () => {
+  const { run } = fixture();
+  const [source, target, nested, resource] = await run(`(async () => {
+    const source = await collectionManager.save({ name: "Spring" });
+    const target = await collectionManager.save({ name: "Spring Boot" });
+    const nested = await collectionManager.save({ name: "Docs", parentId: source.id });
+    await collectionManager.save({ name: "Docs", parentId: target.id });
+    const card = await resourceManager.create({ title: "Guide", collectionId: source.id, status: "TO_READ", note: "Notes" });
+    return [source, target, nested, card];
+  })()`);
+  await assert.rejects(run(`collectionManager.merge("${source.id}", "${target.id}")`), /existe/);
+  assert.equal((await run(`resourceManager.get("${resource.id}")`)).collectionId, source.id);
+  await run(`collectionManager.merge("${source.id}", "${target.id}", { "${nested.id}": "Autres docs" })`);
+  await run(`collectionManager.remove("${target.id}", { resourceTarget: null, childTarget: null })`);
+  const card = await run(`resourceManager.get("${resource.id}")`);
+  assert.equal(card.collectionId, null);
+  assert.equal(card.note, "Notes");
+  assert.equal(card.status, "TO_READ");
+  assert.equal((await run(`collectionManager.get("${nested.id}")`)).name, "Autres docs");
+});
+
+test("legacy tag strings migrate once, tags share stable IDs and merge or delete without losing cards", async () => {
+  const { run, storage } = fixture({
+    "card:old": { id: "old", title: "Java", status: "pending", tags: [" Java ", "JAVA"], note: "garder" }
+  });
+  await run("migrateLibraryTags()");
+  await run("migrateLibraryTags()");
+  const java = await run('tagManager.find("java")');
+  assert.deepEqual(storage["card:old"].tagIds, [java.id]);
+  await assert.rejects(run('tagManager.save({ name: "JAVA" })'), /existe/);
+  const other = await run('tagManager.save({ name: " JVM " })');
+  const fresh = await run(`resourceManager.create({ title: "Autre", tagIds: ["${java.id}", "${other.id}"] })`);
+  await run(`tagManager.save({ name: "Java SE" }, "${java.id}")`);
+  await run(`tagManager.merge("${java.id}", "${other.id}")`);
+  assert.deepEqual(storage["card:" + fresh.id].tagIds, [other.id]);
+  assert.equal((await run("tagManager.popular()"))[0].count, 2);
+  await run(`tagManager.remove("${other.id}")`);
+  assert.equal(storage["card:old"].note, "garder");
+  assert.deepEqual(storage["card:" + fresh.id].tagIds, []);
+});
+
+test("batch placement, compound filters, and concurrent bulk assignments preserve fields", async () => {
+  const { run, storage } = fixture();
+  const [parent, child, tag, extra, one, two] = await run(`(async () => {
+    const parent = await collectionManager.save({ name: "Backend" });
+    const child = await collectionManager.save({ name: "Kafka", parentId: parent.id });
+    const tag = await tagManager.save({ name: "Kafka" });
+    const extra = await tagManager.save({ name: "Java" });
+    const [one, two] = await resourceManager.saveBatch([
+      { candidate: { title: "Un", note: "garder", link: "https://example.org/a", collectionId: child.id, tagIds: [tag.id] } },
+      { candidate: { title: "Deux", collectionId: parent.id, tagIds: [tag.id, extra.id] } }
+    ], { sourcePageUrl: "https://example.org/" });
+    return [parent, child, tag, extra, one, two];
+  })()`);
+  const scoped = await run(`readLibrary().then(state => libraryResources(state, { collectionId: "${parent.id}", includeDescendants: true, tagIds: ["${tag.id}", "${extra.id}"], tagMode: "AND" }))`);
+  assert.equal(scoped.length, 1);
+  assert.equal(scoped[0].id, two.id);
+  const any = await run(`readLibrary().then(state => libraryResources(state, { tagIds: ["${tag.id}", "${extra.id}"], tagMode: "OR" }))`);
+  assert.equal(any.length, 2);
+  await assert.rejects(run(`changeResources(["${one.id}", "missing"], { collectionId: null })`));
+  assert.equal(storage["card:" + one.id].collectionId, child.id);
+  await run(`Promise.all([
+    changeResources(["${one.id}", "${two.id}"], { collectionId: null, status: "IN_PROGRESS" }),
+    resourceManager.update("${one.id}", { favorite: true })
+  ])`);
+  const reopened = fixture(storage).run;
+  const card = await reopened(`resourceManager.get("${one.id}")`);
+  assert.equal(card.note, "garder");
+  assert.equal(card.favorite, true);
+  assert.equal(card.status, "IN_PROGRESS");
+  assert.equal(card.collectionId, null);
+  assert.equal(card.sourcePageUrl, "https://example.org/");
+  assert.equal(card.createdAt, one.createdAt);
 });

@@ -7,6 +7,11 @@ const batchAll = document.querySelector("#batch-all");
 const batchSave = document.querySelector("#batch-save");
 const batchCancel = document.querySelector("#batch-cancel");
 const batchImport = document.querySelector("#import-form");
+const batchPlacement = placementControls(document.querySelector("#batch-placement"));
+document.addEventListener("catalogchange", () => {
+  batchPlacement.refresh(popupCatalog);
+  for (const row of batchRows) row.tags?.refresh(popupCatalog.tags);
+});
 let batchRows = [];
 let batchSource = {};
 let batchEditingId = null;
@@ -17,6 +22,9 @@ let reviewRevision = 0;
 function beginReview({ importing = false } = {}) {
   reviewRevision++;
   batchRows = [];
+  batchPlacement.refresh(popupCatalog);
+  batchPlacement.value = {};
+  document.querySelector("#batch-organization").hidden = false;
   batchSource = {};
   batchEditingId = null;
   singleReview = false;
@@ -56,6 +64,7 @@ function presentBatch(result, source) {
 function showDuplicateReview(candidate, id) {
   beginReview();
   singleReview = true;
+  document.querySelector("#batch-organization").hidden = true;
   batchEditingId = id;
   presentBatch({ candidates: [candidate] }, { captureMethod: candidate.captureMethod || "manual" });
 }
@@ -93,6 +102,17 @@ function createBatchRow(row, index) {
   type.value = resourceType(row.candidate.type);
   type.addEventListener("change", () => { row.candidate.type = type.value; });
   item.append(label, url, title, type);
+  if (!singleReview) {
+    const tags = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Tags de cette ressource";
+    tags.append(summary);
+    const previousTags = row.tags?.value || [];
+    row.tags = tagPicker(tags);
+    row.tags.refresh(popupCatalog.tags);
+    row.tags.value = previousTags;
+    item.append(tags);
+  }
   if (row.duplicate) addDuplicateChoice(row);
   return item;
 }
@@ -222,7 +242,13 @@ batchSave.addEventListener("click", async () => {
       await resourceManager.update(batchEditingId, { ...candidate, title: candidate.title.trim() });
     } else {
       await resourceManager.saveBatch(selected.map(row => ({
-        candidate: { ...row.candidate, title: row.candidate.title.trim() },
+        candidate: {
+          ...row.candidate, title: row.candidate.title.trim(),
+          ...(singleReview ? {} : {
+            collectionId: batchPlacement.value.collectionId,
+            tagIds: [...new Set([...batchPlacement.value.tagIds, ...row.tags.value])]
+          })
+        },
         updateId: row.mode === "update" ? row.duplicate.id : null
       })), batchSource);
     }
