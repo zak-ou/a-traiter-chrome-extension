@@ -3,6 +3,7 @@ const toggleFormButton = document.querySelector("#toggle-form");
 const titleInput = document.querySelector("#title");
 const linkInput = document.querySelector("#link");
 const captureButton = document.querySelector("#capture-page");
+const aiCaptureButton = document.querySelector("#capture-ai");
 const pauseCapture = document.querySelector("#pause-capture");
 let captureInProgress = false;
 const saveButton = form.querySelector('button[type="submit"]');
@@ -59,6 +60,7 @@ let editingId = null;
 let editSnapshot = null;
 let deletingId = null;
 let capturedPage = null;
+let captureRevision = 0;
 
 const emptyMessages = {
   pending: "Aucune fiche à traiter.",
@@ -278,6 +280,8 @@ function startEdit(card) {
   capturedPage = null;
   formTitle.textContent = "Modifier la fiche";
   captureButton.hidden = true;
+  aiCaptureButton.hidden = true;
+  captureRevision++;
   cancelEditButton.hidden = false;
   for (const field of ["title", "status", "priority", "description", "note", "link"]) {
     form.elements.namedItem(field).value = card[field] || "";
@@ -300,6 +304,8 @@ function resetForm({ close = false } = {}) {
   clearValidation();
   formTitle.textContent = "Nouvelle fiche";
   captureButton.hidden = false;
+  aiCaptureButton.hidden = false;
+  captureRevision++;
   cancelEditButton.hidden = true;
   if (close) setFormOpen(false);
 }
@@ -404,6 +410,7 @@ form.addEventListener("input", clearValidation);
 
 function updateCaptureButton() {
   captureButton.disabled = captureInProgress || pauseCapture.checked;
+  aiCaptureButton.disabled = captureButton.disabled;
   for (const id of ["capture-links", "capture-tabs"]) {
     document.getElementById(id).disabled = pauseCapture.checked;
   }
@@ -425,14 +432,19 @@ pauseCapture.addEventListener("change", async () => {
   }
 });
 
-captureButton.addEventListener("click", async () => {
+captureButton.addEventListener("click", () => captureForm(false));
+aiCaptureButton.addEventListener("click", () => captureForm(true));
+
+async function captureForm(withAI) {
   if (pauseCapture.checked || captureInProgress) return;
   captureInProgress = true;
   updateCaptureButton();
+  const revision = captureRevision;
+  const stillAvailable = () => revision === captureRevision && !form.hidden && !pauseCapture.checked;
   try {
     const aiPrefs = (await chrome.storage.local.get("ai:settings"))["ai:settings"];
     const page = await captureActivePage(false, aiPrefs?.allowPageContent === true);
-    if (editingId !== null || pauseCapture.checked) return;
+    if (!stillAvailable()) return;
     capturedPage = page;
     titleInput.value = page.title;
     linkInput.value = page.link;
@@ -443,13 +455,39 @@ captureButton.addEventListener("click", async () => {
     note.value ||= page.note || "";
     clearValidation();
     titleInput.focus();
+    if (withAI) {
+      if (page.privatePage) {
+        feedback.textContent = "Page de connexion détectée. Tu peux enregistrer la fiche manuellement.";
+        return;
+      }
+      const fields = { title: titleInput, description, type: typeInput };
+      const baseline = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
+      feedback.textContent = "Préremplissage IA en cours…";
+      try {
+        const result = await chrome.runtime.sendMessage({
+          type: "AI_PREFILL_CAPTURE", requestId: crypto.randomUUID(),
+          metadata: {
+            title: page.title.slice(0, 300), description: (page.description || page.openGraphDescription || "").slice(0, 900),
+            domain: getDomain(page.link).slice(0, 160), language: (page.language || "").slice(0, 32), type: typeInput.value
+          }
+        });
+        if (!stillAvailable() || linkInput.value !== page.link) return;
+        if (!result?.ok) throw new Error(result?.error?.message || "Le service IA est indisponible.");
+        for (const [key, input] of Object.entries(fields)) {
+          if (input.value === baseline[key] && result.data.structuredData[key]) input.value = result.data.structuredData[key];
+        }
+        feedback.textContent = "Suggestions prêtes. Vérifie les champs, puis enregistre.";
+      } catch (error) {
+        if (stillAvailable()) feedback.textContent = `${error.message} Les champs de la page restent disponibles.`;
+      }
+    }
   } catch (error) {
     feedback.textContent = error.message;
   } finally {
     captureInProgress = false;
     updateCaptureButton();
   }
-});
+}
 
 cancelEditButton.addEventListener("click", () => {
   resetForm({ close: true });

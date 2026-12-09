@@ -6,7 +6,7 @@ let aiConcurrency = 2;
 let aiInitialized;
 let aiCooldownUntil = 0;
 
-const aiOperations = new Set(["models", "connection", "text", "structured", "analysis"]);
+const aiOperations = new Set(["models", "connection", "text", "structured", "analysis", "prefill"]);
 const aiRequestId = value => typeof value === "string" && /^[a-z0-9-]{12,64}$/i.test(value);
 
 function initializeAI() {
@@ -117,6 +117,9 @@ async function executeAIJob(job) {
     } else if (job.operation === "analysis") {
       result = await executeResourceAnalysis(job, settings, provider, attempt, signal, key);
       observedUsage = result.usage;
+    } else if (job.operation === "prefill") {
+      result = await generateCaptureDraft(job, provider, attempt, signal, key);
+      observedUsage = result.usage;
     } else {
       const connection = job.operation === "connection";
       const structured = job.operation === "structured";
@@ -181,6 +184,7 @@ async function queueAIRequest(operation, message, owner) {
       (message.force !== undefined && typeof message.force !== "boolean")) throw new AIError("INVALID_REQUEST");
   }
   const settings = await readAISettings();
+  const metadata = operation === "prefill" ? validateCaptureMetadata(message.metadata) : undefined;
   if (!settings.enabled) throw new AIError("AI_DISABLED");
   if (operation === "analysis" && [...aiJobs.values()].some(job => job.resourceId === message.resourceId)) {
     throw new AIError("QUEUE_FULL");
@@ -192,7 +196,7 @@ async function queueAIRequest(operation, message, owner) {
     model: operation === "models" ? null : message.model || settings.model,
     prompt: requiresPrompt ? message.prompt : "", controller: new AbortController(),
     resourceId: operation === "analysis" ? message.resourceId : null, excerpt: message.excerpt,
-    force: message.force, automatic: owner === "capture"
+    force: message.force, automatic: owner === "capture", metadata
   };
   aiJobs.set(job.id, job);
   try {
@@ -219,17 +223,19 @@ const aiMessageFields = {
   AI_LIST_MODELS: ["requestId"], AI_TEST_CONNECTION: ["requestId"],
   AI_GENERATE_TEXT: ["requestId", "prompt", "model"], AI_GENERATE_STRUCTURED: ["requestId", "prompt", "model"],
   AI_ANALYZE_RESOURCE: ["requestId", "resourceId", "excerpt", "force"],
+  AI_PREFILL_CAPTURE: ["requestId", "metadata"],
   AI_GET_ANALYSIS: ["resourceId"], AI_REVIEW_ANALYSIS: ["resourceId", "revision", "changes", "rejected"],
   AI_CANCEL_REQUEST: ["requestId"], AI_GET_USAGE: [], AI_CLEAR_USAGE: []
 };
 
-function allowAIMessage(sender) {
-  return sender?.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("library.html") &&
+function allowAIMessage(sender, type) {
+  const expected = type === "AI_PREFILL_CAPTURE" ? "popup.html" : "library.html";
+  return sender?.id === chrome.runtime.id && sender.url === chrome.runtime.getURL(expected) &&
     (sender.frameId === 0 || sender.frameId === undefined);
 }
 
 async function runAIMessage(message, sender) {
-  if (!allowAIMessage(sender)) throw new AIError("PERMISSION_DENIED");
+  if (!allowAIMessage(sender, message.type)) throw new AIError("PERMISSION_DENIED");
   if (!Object.hasOwn(aiMessageFields, message.type) ||
       Object.keys(message).some(key => key !== "type" && !aiMessageFields[message.type].includes(key))) {
     throw new AIError("INVALID_REQUEST");
@@ -273,6 +279,7 @@ async function runAIMessage(message, sender) {
     case "AI_GENERATE_TEXT": return queueAIRequest("text", message, owner);
     case "AI_GENERATE_STRUCTURED": return queueAIRequest("structured", message, owner);
     case "AI_ANALYZE_RESOURCE": return queueAIRequest("analysis", message, owner);
+    case "AI_PREFILL_CAPTURE": return queueAIRequest("prefill", message, owner);
     case "AI_GET_ANALYSIS":
       if (!validAnalysisResourceId(message.resourceId)) throw new AIError("INVALID_REQUEST");
       return readAnalysisState(message.resourceId);

@@ -202,6 +202,24 @@ function suggestedAnalysis(basis, changes = {}) {
   };
 }
 
+test("popup-only capture prefill returns validated fields without saving a resource", async () => {
+  const f = fixture((_, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(body.response_format.json_schema.name, "capture_draft_v1");
+    return completion('{"title":"Guide Kafka","description":"Introduction à Kafka.","type":"TUTORIAL"}');
+  });
+  await f.start();
+  const fields = { requestId: "prefill-check-001", metadata: {
+    title: "Intro Kafka", description: "", domain: "example.org", language: "fr", type: "WEBSITE"
+  } };
+  await assert.rejects(f.send("AI_PREFILL_CAPTURE", fields), { code: "PERMISSION_DENIED" });
+  const popup = { ...dashboard, url: "chrome-extension://test-extension/popup.html" };
+  const result = await f.send("AI_PREFILL_CAPTURE", fields, popup);
+  assert.equal(result.structuredData.title, "Guide Kafka");
+  assert.equal(result.structuredData.type, "TUTORIAL");
+  assert.equal(Object.keys(f.local).filter(key => key.startsWith("card:")).length, 0);
+});
+
 test("analysis uses one structured call, ranks local labels and never sends notes or full URLs", async () => {
   const f = fixture((_, options) => {
     const body = JSON.parse(options.body);
