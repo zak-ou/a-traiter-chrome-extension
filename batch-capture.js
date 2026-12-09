@@ -23,7 +23,7 @@ function beginReview({ importing = false } = {}) {
   reviewRevision++;
   batchRows = [];
   batchPlacement.refresh(popupCatalog);
-  batchPlacement.value = {};
+  batchPlacement.value = popupCaptureDefaults;
   document.querySelector("#batch-organization").hidden = false;
   batchSource = {};
   batchEditingId = null;
@@ -42,7 +42,7 @@ function beginReview({ importing = false } = {}) {
 function presentBatch(result, source) {
   batchSource = source;
   batchRows = result.candidates.map(candidate => ({
-    candidate,
+    candidate: !singleReview && popupCaptureDefaults.type ? { ...candidate, type: popupCaptureDefaults.type } : candidate,
     selected: false,
     mode: "",
     duplicate: findDuplicate(cards.values(), candidate.link, batchEditingId)
@@ -246,6 +246,7 @@ batchSave.addEventListener("click", async () => {
           ...row.candidate, title: row.candidate.title.trim(),
           ...(singleReview ? {} : {
             collectionId: batchPlacement.value.collectionId,
+            status: popupCaptureDefaults.status,
             tagIds: [...new Set([...batchPlacement.value.tagIds, ...row.tags.value])]
           })
         },

@@ -12,12 +12,12 @@ function fixture(initial = {}, page = {}) {
     chrome: { storage: { local: {
       get: async key => structuredClone(key ? { [key]: storage[key] } : storage),
       set: async entries => Object.assign(storage, structuredClone(entries)),
-      remove: async key => { delete storage[key]; }
+      remove: async keys => { for (const key of [].concat(keys)) delete storage[key]; }
     } } },
     fetch() { assert.fail("Unexpected network access"); },
     ...page
   });
-  for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "metadata-extractor.js"]) {
+  for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "metadata-extractor.js", "search-engine.js", "preferences.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", file), "utf8"), context);
   }
   return { storage, run: code => vm.runInContext(code, context) };
@@ -206,4 +206,90 @@ test("batch placement, compound filters, and concurrent bulk assignments preserv
   assert.equal(card.collectionId, null);
   assert.equal(card.sourcePageUrl, "https://example.org/");
   assert.equal(card.createdAt, one.createdAt);
+});
+
+test("local search ranks exact matches, accepts accents and typos, and indexes organization", () => {
+  const { run } = fixture();
+  const ids = run(`(() => {
+    const state = {
+      collections: [{ id: "course", name: "Développement", parentId: null }, { id: "backend", name: "Backend", parentId: "course" }],
+      tags: [{ id: "security", name: "Sécurité" }],
+      resources: [
+        { id: "exact", title: "Spring Boot", status: "TO_READ", createdAt: 1 },
+        { id: "notes", title: "Documentation", note: "Configurer Spring Boot", collectionId: "backend", tagIds: ["security"], createdAt: 2 },
+        { id: "wrong", title: "Sprint", createdAt: 3 }
+      ]
+    };
+    const index = buildSearchIndex(state);
+    const words = (query, filters = {}) => searchResources(query, { state, index, filters }).map(result => result.card.id).join(",");
+    return {
+      exact: words("  SPRING  boot "), typo: words("sprng boot"), partial: words("sprin boo"),
+      organization: words("DEVELOPPEMENT securite"), filtered: words("spring boot", { type: "OTHER", status: "TO_READ" }),
+      mismatch: words("spring boot", { collectionId: "course" }),
+      descendants: words("spring boot", { collectionId: "course", includeDescendants: true, tagIds: ["security"] }),
+      reset: words("spring boot")
+    };
+  })()`);
+  assert.equal(ids.exact, "exact,notes");
+  assert.equal(ids.typo, "exact,notes");
+  assert.equal(ids.partial, "exact,notes");
+  assert.equal(ids.organization, "notes");
+  assert.equal(ids.filtered, "exact");
+  assert.equal(ids.mismatch, "");
+  assert.equal(ids.descendants, "notes");
+  assert.equal(ids.reset, ids.exact);
+});
+
+test("statistics and recent resources use real timestamps and classify old or missing collections", () => {
+  const { run } = fixture();
+  const result = run(`(() => {
+    const state = {
+      collections: [{ id: "known", name: "Docs" }], tags: [{ id: "one", name: "Guide" }],
+      resources: [
+        { id: "a", type: "DOCUMENTATION", status: "COMPLETED", createdAt: 2, lastViewedAt: 3, collectionId: "known", tagIds: ["one", "one"] },
+        { id: "b", type: "ARTICLE", status: "IN_PROGRESS", createdAt: 4, lastViewedAt: 1, collectionId: "removed", favorite: true },
+        { id: "c", type: "ARTICLE", status: "TO_READ", createdAt: 5 }
+      ]
+    };
+    return { stats: libraryStatistics(state), addition: recentlyAdded(state, 1)[0].id, viewed: recentlyViewed(state).map(card => card.id).join(",") };
+  })()`);
+  assert.equal(result.stats.total, 3);
+  assert.equal(result.stats.inbox, 2);
+  assert.equal(result.stats.types.ARTICLE, 2);
+  assert.equal(result.stats.tags.one, 1);
+  assert.equal(result.stats.status.COMPLETED, 1);
+  assert.equal(result.stats.favorites, 1);
+  assert.equal(result.addition, "c");
+  assert.equal(result.viewed, "a,b");
+});
+
+test("preferences merge concurrently and a saved view remains dynamic after reopening", async () => {
+  const { run, storage } = fixture();
+  await run(`Promise.all([savePreferences({ theme: "dark" }), savePreferences({ layout: "table" })])`);
+  await run(`writeSavedView({ id: "v", name: " Mes cours ", filters: { type: "COURSE" }, sort: { field: "createdAt", direction: "desc" } })`);
+  await assert.rejects(run(`writeSavedView({ id: "v2", name: "mes cours" })`), /déjà/);
+  await run(`resourceManager.create({ title: "Kafka", type: "COURSE" })`);
+  const reopen = fixture(storage).run;
+  const prefs = await reopen("readPreferences()");
+  assert.equal(prefs.theme, "dark");
+  assert.equal(prefs.layout, "table");
+  const title = await reopen(`Promise.all([readSavedViews(), readLibrary()]).then(([[view], state]) =>
+    searchResources("", { state, filters: view.filters, sort: view.sort })[0].card.title)`);
+  assert.equal(title, "Kafka");
+});
+
+test("bulk restore and delete preserve other records, and only HTTP(S) links open", async () => {
+  const { run, storage } = fixture({
+    "card:old": { id: "old", title: "<script>alert(1)</script>", status: "ARCHIVED", previousStatus: "TO_READ", note: "privé" },
+    "card:other": { id: "other", title: "Autre", status: "ARCHIVED", previousStatus: "COMPLETED" },
+    "card:keep": { id: "keep", title: "À garder", status: "done" }
+  });
+  await run('changeResources(["old", "other"], { restore: true })');
+  assert.equal(storage["card:old"].status, "TO_READ");
+  assert.equal(storage["card:old"].note, "privé");
+  assert.equal(storage["card:other"].status, "COMPLETED");
+  assert.equal(run('isWebLink("javascript:alert(1)")'), false);
+  assert.equal(run('isWebLink("data:text/html,<script>alert(1)</script>")'), false);
+  await run('resourceManager.removeMany(["old", "other"])');
+  assert.deepEqual(Object.keys(storage).filter(key => key.startsWith("card:")), ["card:keep"]);
 });

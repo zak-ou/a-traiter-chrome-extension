@@ -6,6 +6,10 @@ const tagFilterControl = tagPicker(byId("tag-filter"));
 let libraryState = { collections: [], tags: [], resources: [] };
 let libraryView = { mode: "all" };
 let visibleResources = [];
+let librarySearchIndex = new Map();
+let dashboardStats = libraryStatistics(libraryState);
+let resultsPage = 0;
+const resultsPerPage = 40;
 let saveDialog;
 let refreshRevision = 0;
 
@@ -90,16 +94,30 @@ libraryDialog.addEventListener("cancel", event => {
   if (byId("dialog-submit").disabled) event.preventDefault();
 });
 
-function navigate(mode, id) {
+function navigate(mode, id, reset = true) {
+  if ((mode === "collection" && !libraryState.collections.some(item => item.id === id)) ||
+      (mode === "tag" && !libraryState.tags.some(item => item.id === id))) mode = "all";
   libraryView = { mode, id };
   selectedResources.clear();
+  resultsPage = 0;
   byId("library-message").textContent = "";
-  byId("state").value = "";
+  if (reset) setDashboardFilters();
+  if (mode === "recent" || mode === "viewed") {
+    byId("sort-field").value = mode === "recent" ? "createdAt" : "lastViewedAt";
+    byId("sort-direction").value = "desc";
+  } else if (reset) {
+    byId("sort-field").value = dashboardPreferences.sortField;
+    byId("sort-direction").value = dashboardPreferences.sortDirection;
+  }
   renderNavigation();
   renderResources();
 }
 
-const viewLabels = { all: "Toutes les ressources", inbox: "Inbox · Non classées", favorites: "Favoris", archived: "Archives" };
+const viewLabels = {
+  overview: "Vue d’ensemble", inbox: "Inbox · Non classées", all: "Toutes les ressources",
+  favorites: "Favoris", recent: "Ajouts récents", viewed: "Consultations récentes",
+  tags: "Tags", archived: "Archives", settings: "Paramètres"
+};
 
 function renderNavigation() {
   byId("library-nav").replaceChildren(...Object.entries(viewLabels).map(([mode, label]) => {
@@ -124,14 +142,14 @@ function renderCollection(item) {
   container.className = "tree-item";
   const row = element("div");
   row.className = "tree-row";
-  const direct = libraryState.resources.filter(card => card.collectionId === item.id);
+  const direct = dashboardStats.collections[item.id] || 0;
   const subtree = new Set(descendantsOf(libraryState.collections, item.id).map(child => child.id));
-  const descendants = libraryState.resources.filter(card => subtree.has(card.collectionId));
-  const pending = [...direct, ...descendants].filter(card => resourceView(card.status) === "pending").length;
-  const link = button(`${collectionIcons[item.icon] || "▣"} ${item.name} · ${direct.length} / ${descendants.length} · ${pending} à traiter`,
+  const descendants = [...subtree].reduce((sum, id) => sum + (dashboardStats.collections[id] || 0), 0);
+  const pending = [...subtree, item.id].reduce((sum, id) => sum + (dashboardStats.pendingCollections[id] || 0), 0);
+  const link = button(`${collectionIcons[item.icon] || "▣"} ${item.name} · ${direct} / ${descendants} · ${pending} à traiter`,
     () => navigate("collection", item.id));
   link.prepend(colorDot(item.color));
-  link.title = [item.description, `${direct.length} ici, ${descendants.length} dans les sous-collections`].filter(Boolean).join(" · ");
+  link.title = [item.description, `${direct} ici, ${descendants} dans les sous-collections`].filter(Boolean).join(" · ");
   if (libraryView.mode === "collection" && libraryView.id === item.id) link.setAttribute("aria-current", "page");
   row.append(link);
   const actions = menu(item.name, button("Modifier", () => editCollection(item)),
@@ -161,13 +179,13 @@ function renderCollection(item) {
   return container;
 }
 
-function renderTags() {
-  const query = normalizedName(byId("tag-search").value);
+function renderTags(container = byId("tag-list"), input = byId("tag-search")) {
+  const query = normalizedName(input.value);
   const tags = libraryState.tags.map(tag => ({
-    ...tag, count: libraryState.resources.filter(card => card.tagIds?.includes(tag.id)).length
+    ...tag, count: dashboardStats.tags[tag.id] || 0
   })).filter(tag => tag.normalizedName.includes(query))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fr"));
-  byId("tag-list").replaceChildren(...tags.map(tag => {
+  container.replaceChildren(...tags.map(tag => {
     const row = element("div");
     const link = button(`${tag.name} · ${tag.count || "inutilisé"}`, () => navigate("tag", tag.id));
     link.prepend(colorDot(tag.color));
@@ -176,7 +194,7 @@ function renderTags() {
       button("Fusionner", () => tagTransfer(tag, true)), button("Supprimer", () => tagTransfer(tag, false))));
     return row;
   }));
-  if (!tags.length) byId("tag-list").textContent = "Aucun tag correspondant.";
+  if (!tags.length) container.textContent = "Aucun tag correspondant.";
 }
 
 function editCollection(item, parentId = null) {
@@ -287,47 +305,100 @@ function updateSelection() {
 
 function renderResources() {
   const { mode, id } = libraryView;
-  const collectionId = mode === "collection" ? id : mode === "inbox" ? null : undefined;
-  const tags = [...new Set([...tagFilterControl.value, ...(mode === "tag" ? [id] : [])])];
-  const status = byId("state").value || (mode === "archived" ? "ARCHIVED" : "");
-  const scoped = libraryResources(libraryState, {
-    collectionId, includeDescendants: byId("descendants").checked,
-    tagIds: tags, tagMode: byId("tag-mode").value, withoutTags: byId("without-tags").checked
-  });
-  visibleResources = filterResources(scoped, {
-    query: byId("query").value, type: byId("kind").value, status,
-    priority: byId("rank").value, favorite: mode === "favorites" || byId("only-favorites").checked
-  });
+  byId("overview").hidden = mode !== "overview";
+  byId("settings").hidden = mode !== "settings";
+  byId("tag-directory").hidden = mode !== "tags";
+  byId("resource-browser").hidden = ["overview", "settings", "tags"].includes(mode);
+  if (mode === "overview") return renderOverview();
+  if (mode === "settings") return renderSettings();
+  if (mode === "tags") return renderTags(byId("directory-tags"), byId("directory-tag-search"));
+  const filters = dashboardFilters();
+  byId("state").disabled = mode === "archived";
+  byId("collection-filter").disabled = mode === "collection" || mode === "inbox";
+  const collectionId = mode === "collection" ? id : mode === "inbox" ? null
+    : filters.collection === "*" ? undefined : filters.collection || null;
+  visibleResources = searchResources(filters.query, {
+    state: libraryState, index: librarySearchIndex,
+    filters: {
+      ...filters, collectionId, status: mode === "archived" ? "ARCHIVED" : filters.status,
+      requiredTag: mode === "tag" ? id : null, favorite: mode === "favorites" || filters.favorite,
+      viewedOnly: mode === "viewed",
+      addedSince: filters.added ? new Date(filters.added + "T00:00:00").getTime() : null,
+      viewedSince: filters.viewed ? new Date(filters.viewed + "T00:00:00").getTime() : null
+    }, sort: dashboardSort()
+  }).map(result => result.card);
+  const pageCount = Math.max(1, Math.ceil(visibleResources.length / resultsPerPage));
+  resultsPage = Math.min(resultsPage, pageCount - 1);
+  const rows = visibleResources.slice(resultsPage * resultsPerPage, (resultsPage + 1) * resultsPerPage);
+  const layout = byId("layout-mode").value;
   const list = byId("library-resources");
-  list.replaceChildren(...visibleResources.map(renderResource));
-  if (!visibleResources.length) list.append(element("li", "Aucune ressource dans cette vue."));
+  const tableMode = rows.length > 0 && layout === "table";
+  list.hidden = tableMode;
+  list.dataset.layout = layout;
+  byId("table-scroll").hidden = !tableMode;
+  list.replaceChildren(...(!tableMode ? rows.map(card => renderResource(card)) : []));
+  if (!rows.length) list.append(element("li", "Aucune ressource. Ajuste les filtres ou ajoute une fiche."));
+  byId("resource-table").tBodies[0].replaceChildren(...(tableMode ? rows.map(card => renderResource(card, true)) : []));
+  byId("result-count").textContent = `${visibleResources.length} résultat(s)`;
+  byId("pagination").hidden = pageCount === 1;
+  byId("page-label").textContent = `Page ${resultsPage + 1} sur ${pageCount}`;
+  byId("previous-page").disabled = resultsPage === 0;
+  byId("next-page").disabled = resultsPage + 1 >= pageCount;
+  renderFilterChips(filters);
   updateSelection();
 }
 
-function renderResource(card) {
-  const item = element("li");
+function resetResultsPage() {
+  resultsPage = 0;
+  renderResources();
+}
+
+function renderResource(card, table = false) {
+  const item = element(table ? "tr" : "li");
   const check = element("input");
   check.type = "checkbox";
+  check.setAttribute("aria-label", `Sélectionner ${card.title}`);
   check.checked = selectedResources.has(card.id);
   check.addEventListener("change", () => {
     if (check.checked) selectedResources.add(card.id);
     else selectedResources.delete(card.id);
     updateSelection();
   });
-  const title = field(` ${card.title}`, check);
-  title.prepend(check);
-  if (isWebLink(card.link)) {
-    const link = element("a", " Ouvrir le lien");
-    link.href = card.link;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    item.append(title, link);
-  } else item.append(title);
+  const title = button(card.title, event => openResourceDetails(card.id, event.currentTarget));
+  title.className = "resource-title";
   const path = pathTo(libraryState.collections, card.collectionId).map(part => part.name).join(" › ");
   const tags = libraryState.tags.filter(tag => card.tagIds?.includes(tag.id)).map(tag => tag.name);
-  item.append(element("p", [resourceTypes[resourceType(card.type)][0], resourceStatuses[card.status], path || viewLabels.inbox, ...tags].join(" · ")));
-  if (card.note) item.append(element("p", card.note));
-  item.append(menu(card.title, button("Collection et tags", () => editResourcePlacement(card))));
+  const type = resourceTypes[resourceType(card.type)][0];
+  const status = resourceStatuses[card.status];
+  const priority = resourcePriorities[card.priority];
+  const date = displayDate(card.createdAt);
+  const link = resourceLink(card, "Ouvrir le lien");
+  const actions = menu(card.title, ...(link ? [link] : []), button("Collection et tags", () => editResourcePlacement(card)));
+  if (table) {
+    for (const content of [check, title, type, path || viewLabels.inbox, tags.join(", "), status, priority, date, actions]) {
+      const cell = element("td");
+      cell.append(content || "");
+      item.append(cell);
+    }
+  } else {
+    const head = element("div");
+    head.className = "resource-row";
+    head.append(check);
+    if (isWebLink(card.favicon)) {
+      const icon = element("img");
+      icon.alt = "";
+      icon.className = "resource-favicon";
+      icon.referrerPolicy = "no-referrer";
+      icon.loading = "lazy";
+      icon.addEventListener("error", () => icon.remove(), { once: true });
+      icon.src = card.favicon;
+      head.append(icon);
+    }
+    head.append(title, actions);
+    item.append(head, element("p", [type, card.domain, status, priority, date, card.favorite ? "Favori" : ""].filter(Boolean).join(" · ")));
+    if (card.description) item.append(element("p", card.description));
+    item.append(element("p", [path || viewLabels.inbox, ...tags].join(" · ")));
+  }
   item.draggable = true;
   item.addEventListener("dragstart", event => {
     const ids = check.checked ? visibleResources.filter(entry => selectedResources.has(entry.id)).map(entry => entry.id) : [card.id];
@@ -354,7 +425,7 @@ function bulkEdit(ids) {
   const action = choices([
     ["move", "Déplacer vers une collection"], ["add", "Ajouter des tags"], ["remove", "Retirer des tags"],
     ["status", "Changer le statut"], ["priority", "Changer la priorité"],
-    ["favorite", "Ajouter aux favoris"], ["archive", "Archiver"]
+    ["favorite", "Ajouter aux favoris"], ["archive", "Archiver"], ["restore", "Restaurer"], ["delete", "Supprimer"]
   ]);
   const options = element("div");
   let buildChanges;
@@ -377,6 +448,11 @@ function bulkEdit(ids) {
       const select = choices(Object.entries(selectingStatus ? resourceStatuses : resourcePriorities), selectingStatus ? undefined : "Sans priorité");
       options.append(field(selectingStatus ? "Statut" : "Priorité", select));
       buildChanges = () => ({ [action.value]: select.value || null });
+    } else if (action.value === "delete") {
+      const check = element("input");
+      check.type = "checkbox";
+      check.required = true;
+      options.append(field(" Confirmer la suppression définitive", check));
     } else {
       buildChanges = () => action.value === "favorite" ? { favorite: true } : { status: "ARCHIVED" };
     }
@@ -384,7 +460,9 @@ function bulkEdit(ids) {
   action.addEventListener("change", updateAction);
   updateAction();
   openDialog(`Modifier ${ids.length} ressource(s)`, [field("Action", action), options], async () => {
-    await changeResources(ids, buildChanges());
+    if (action.value === "delete") await resourceManager.removeMany(ids);
+    else if (action.value === "restore") await changeResources(ids, { restore: true });
+    else await changeResources(ids, buildChanges());
     selectedResources.clear();
     updateSelection();
   }, "Appliquer");
@@ -423,9 +501,20 @@ async function refreshLibrary() {
     const latest = await readLibrary();
     if (revision !== refreshRevision) return;
     libraryState = latest;
+    librarySearchIndex = buildSearchIndex(latest);
+    dashboardStats = libraryStatistics(latest);
     if ((libraryView.mode === "collection" && !latest.collections.some(item => item.id === libraryView.id)) ||
         (libraryView.mode === "tag" && !latest.tags.some(item => item.id === libraryView.id))) libraryView = { mode: "all" };
     tagFilterControl.refresh(latest.tags);
+    const collection = byId("collection-filter");
+    const previousCollection = collection.value;
+    collectionOptions(collection, latest.collections);
+    collection.prepend(new Option("Toutes les collections", "*"));
+    collection.value = previousCollection === "" && collection.dataset.initialized ? "" :
+      latest.collections.some(item => item.id === previousCollection) ? previousCollection : "*";
+    collection.dataset.initialized = "true";
+    if (activeDetailsId && latest.resources.some(card => card.id === activeDetailsId)) openResourceDetails(activeDetailsId, null, false);
+    else if (activeDetailsId) closeResourceDetails(false);
     renderNavigation();
     renderResources();
   } catch (error) {
@@ -437,12 +526,20 @@ for (const [id, entries] of [
   ["kind", Object.entries(resourceTypes).map(([key, [label]]) => [key, label])],
   ["state", Object.entries(resourceStatuses)], ["rank", Object.entries(resourcePriorities)]
 ]) for (const [value, label] of entries) byId(id).add(new Option(label, value));
-for (const id of ["kind", "state", "rank", "only-favorites", "descendants", "tag-mode", "without-tags"]) {
-  byId(id).addEventListener("change", renderResources);
+for (const id of Object.keys(dashboardFilterFields).filter(id => id !== "query")) {
+  byId(id).addEventListener("change", resetResultsPage);
 }
-byId("tag-filter").addEventListener("tagschange", renderResources);
-byId("query").addEventListener("input", renderResources);
-byId("tag-search").addEventListener("input", renderTags);
+byId("tag-filter").addEventListener("tagschange", resetResultsPage);
+let searchTimer;
+byId("query").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    if (["overview", "settings", "tags"].includes(libraryView.mode)) navigate("all", null, false);
+    resetResultsPage();
+  }, 120);
+});
+byId("tag-search").addEventListener("input", () => renderTags());
+byId("directory-tag-search").addEventListener("input", () => renderTags(byId("directory-tags"), byId("directory-tag-search")));
 byId("new-collection").addEventListener("click", () => editCollection(null, libraryView.mode === "collection" ? libraryView.id : null));
 byId("new-tag").addEventListener("click", () => editTag(null));
 byId("bulk-edit").addEventListener("click", () => bulkEdit(visibleResources.filter(card => selectedResources.has(card.id)).map(card => card.id)));
@@ -454,8 +551,49 @@ byId("all-resources").addEventListener("change", event => {
   renderResources();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && Object.keys(changes).some(key => key === libraryKey || key.startsWith(cardKeyPrefix))) refreshLibrary();
+  if (area !== "local") return;
+  if (changes[savedViewsKey]) {
+    savedViews = changes[savedViewsKey].newValue || [];
+    renderSavedViews();
+  }
+  if (changes[preferencesKey]) {
+    const previous = dashboardPreferences;
+    dashboardPreferences = { ...defaultPreferences, ...changes[preferencesKey].newValue };
+    if (previous.layout !== dashboardPreferences.layout) byId("layout-mode").value = dashboardPreferences.layout;
+    if (previous.sortField !== dashboardPreferences.sortField) byId("sort-field").value = dashboardPreferences.sortField;
+    if (previous.sortDirection !== dashboardPreferences.sortDirection) byId("sort-direction").value = dashboardPreferences.sortDirection;
+    renderResources();
+  }
+  if (Object.keys(changes).some(key => key === libraryKey || key.startsWith(cardKeyPrefix))) refreshLibrary();
 });
-migrateLibraryTags().then(refreshLibrary).then(() => {
+for (const [field, label] of Object.entries(searchSorts)) byId("sort-field").add(new Option(label, field));
+for (const [id, key] of [["sort-field", "sortField"], ["sort-direction", "sortDirection"], ["layout-mode", "layout"]]) {
+  byId(id).addEventListener("change", () => {
+    runDashboardAction(() => savePreferences({ [key]: byId(id).value }));
+    resetResultsPage();
+  });
+}
+byId("sidebar-toggle").addEventListener("click", event => {
+  const sidebar = byId("library-sidebar");
+  sidebar.hidden = !sidebar.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!sidebar.hidden));
+});
+byId("previous-page").addEventListener("click", () => { resultsPage--; renderResources(); });
+byId("next-page").addEventListener("click", () => { resultsPage++; renderResources(); });
+byId("close-resource").addEventListener("click", () => closeResourceDetails());
+byId("new-resource").addEventListener("click", () => editResource());
+byId("save-view").addEventListener("click", () => editSavedView());
+setupCommandPalette();
+
+Promise.all([readPreferences(), readSavedViews(), migrateLibraryTags()]).then(async ([preferences, views]) => {
+  dashboardPreferences = preferences;
+  savedViews = views;
+  renderSavedViews();
+  byId("layout-mode").value = preferences.layout;
+  byId("sort-field").value = preferences.sortField;
+  byId("sort-direction").value = preferences.sortDirection;
+  libraryView = { mode: Object.hasOwn(viewLabels, preferences.home) ? preferences.home : "overview" };
+  await refreshLibrary();
+}).then(() => {
   if (byId("library-message").textContent === "Chargement…") byId("library-message").textContent = "";
 }).catch(error => { byId("library-message").textContent = error.message; });

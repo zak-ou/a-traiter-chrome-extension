@@ -10,16 +10,29 @@
   <script src="resource-manager.js" defer></script>
   <script src="library-store.js" defer></script>
   <script src="library-controls.js" defer></script>
+  <script src="preferences.js" defer></script>
+  <script src="search-engine.js" defer></script>
+  <script src="dashboard-ui.js" defer></script>
   <script src="library.js" defer></script>
 </head>
 <body class="library">
-  <header class="topbar"><h1>Bibliothèque</h1><span>À traiter</span></header>
+  <header class="dashboard-header">
+    <button type="button" id="sidebar-toggle" aria-controls="library-sidebar" aria-expanded="true">Navigation</button>
+    <h1>Bibliothèque</h1>
+    <label class="global-search">Rechercher<input id="query" type="search" placeholder="Titre, note, collection ou tag"></label>
+    <button type="button" id="open-palette" aria-keyshortcuts="Control+k Meta+k">Commandes <kbd>Ctrl K</kbd></button>
+    <button type="button" id="new-resource" class="btn-primary">Ajouter une ressource</button>
+  </header>
   <div class="library-layout">
-    <aside aria-label="Navigation de la bibliothèque">
+    <aside id="library-sidebar" aria-label="Navigation de la bibliothèque">
       <nav id="library-nav" aria-label="Vues"></nav>
       <section aria-labelledby="collections-heading">
         <div class="section-line"><h2 id="collections-heading">Collections</h2><button type="button" id="new-collection">Créer</button></div>
         <div id="collection-tree"></div>
+      </section>
+      <section aria-labelledby="saved-heading">
+        <div class="section-line"><h2 id="saved-heading">Vues enregistrées</h2><button type="button" id="save-view">Enregistrer</button></div>
+        <div id="saved-views"></div>
       </section>
       <section aria-labelledby="tags-heading">
         <div class="section-line"><h2 id="tags-heading">Tags</h2><button type="button" id="new-tag">Créer</button></div>
@@ -31,11 +44,18 @@
       <nav id="breadcrumbs" aria-label="Fil d’Ariane"></nav>
       <h2 id="view-title">Toutes les ressources</h2>
       <p id="library-message" role="status">Chargement…</p>
+      <section id="overview" aria-label="Vue d’ensemble" hidden></section>
+      <section id="settings" aria-label="Paramètres" hidden></section>
+      <section id="tag-directory" aria-label="Répertoire des tags" hidden>
+        <label>Rechercher dans les tags<input id="directory-tag-search" type="search"></label>
+        <div id="directory-tags"></div>
+      </section>
+      <div id="resource-browser">
       <div class="library-filters">
-        <label>Rechercher<input id="query" type="search"></label>
         <label>Type<select id="kind"><option value="">Tous</option></select></label>
         <label>Statut<select id="state"><option value="">Tous</option></select></label>
         <label>Priorité<select id="rank"><option value="">Toutes</option></select></label>
+        <label>Collection<select id="collection-filter"></select></label>
         <label class="check"><input type="checkbox" id="only-favorites"> Favoris</label>
         <label class="check"><input type="checkbox" id="descendants" checked> Inclure les sous-collections</label>
         <details>
@@ -44,14 +64,49 @@
           <label class="check"><input type="checkbox" id="without-tags"> Sans tags</label>
           <div id="tag-filter"></div>
         </details>
+        <details>
+          <summary>Autres filtres</summary>
+          <label>Domaine<input id="domain-filter" type="search"></label>
+          <label>Langue<input id="language-filter" type="search" placeholder="fr"></label>
+          <label>Niveau<input id="difficulty-filter" type="search"></label>
+          <label>Ajout depuis<input id="added-filter" type="date"></label>
+          <label>Consultation depuis<input id="viewed-filter" type="date"></label>
+        </details>
+      </div>
+      <div id="active-filters" aria-label="Filtres actifs"></div>
+      <div class="result-toolbar">
+        <p id="result-count" role="status"></p>
+        <label>Trier par <select id="sort-field"></select></label>
+        <label>Ordre <select id="sort-direction"><option value="desc">Décroissant</option><option value="asc">Croissant</option></select></label>
+        <label>Affichage <select id="layout-mode"><option value="list">Liste</option><option value="grid">Grille</option><option value="table">Tableau</option></select></label>
       </div>
       <div class="selection-bar">
-        <label class="check"><input type="checkbox" id="all-resources"> Tout sélectionner dans cette vue</label>
+        <label class="check"><input type="checkbox" id="all-resources"> Tous les résultats filtrés</label>
         <button id="bulk-edit" type="button" disabled>Actions groupées</button>
       </div>
       <ul id="library-resources" class="cards"></ul>
+      <div id="table-scroll" hidden><table id="resource-table"><thead><tr>
+        <th scope="col">Sélection</th><th scope="col">Titre</th><th scope="col">Type</th>
+        <th scope="col">Collection</th><th scope="col">Tags</th><th scope="col">Statut</th>
+        <th scope="col">Priorité</th><th scope="col">Ajout</th><th scope="col">Actions</th>
+      </tr></thead><tbody></tbody></table></div>
+      <nav id="pagination" aria-label="Pages de résultats">
+        <button type="button" id="previous-page">Précédent</button>
+        <span id="page-label"></span>
+        <button type="button" id="next-page">Suivant</button>
+      </nav>
+      </div>
     </main>
+    <aside id="resource-details" aria-labelledby="resource-heading" hidden>
+      <div class="section-line"><h2 id="resource-heading">Ressource</h2><button id="close-resource" type="button">Fermer</button></div>
+      <div id="resource-details-content"></div>
+    </aside>
   </div>
+  <dialog id="command-palette" aria-labelledby="palette-title">
+    <h2 id="palette-title">Commandes</h2>
+    <label>Rechercher<input id="palette-query" type="search"></label>
+    <div id="palette-results"></div>
+  </dialog>
   <dialog id="library-dialog" aria-labelledby="dialog-heading">
     <h2 id="dialog-heading"></h2>
     <form id="library-form">

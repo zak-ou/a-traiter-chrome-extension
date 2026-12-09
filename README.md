@@ -36,6 +36,27 @@ Depuis le popup, ouvre **Bibliothèque** pour naviguer entre toutes les ressourc
 
 Les filtres de la bibliothèque se combinent avec la collection et ses descendants. Pour les tags, **Tous les tags** exige qu’ils soient tous présents, **Au moins un tag** accepte une correspondance partielle, et **Sans tags** isole les fiches sans tag.
 
+## Tableau de bord et recherche locale
+
+Clique sur **Ouvrir ma bibliothèque** dans le popup. L’extension réactive l’onglet de bibliothèque existant lorsqu’il est ouvert. La **Vue d’ensemble** affiche les statistiques de tes fiches, leur progression et les derniers ajouts et consultations. Clique sur le titre d’une ressource pour ouvrir ses détails ou la modifier.
+
+- La recherche classe les correspondances exactes devant les approximations. Elle indexe le titre, le titre original, la description, le résumé, les notes, l’URL, le domaine, le chemin de collection, les tags et les concepts clés. Une requête peut combiner des mots présents dans plusieurs champs. Le moteur ignore la casse et les accents, et tolère une faute d’édition ou une permutation adjacente sur les mots d’au moins quatre caractères.
+- Les filtres actifs sont retirables individuellement. **Enregistrer** dans **Vues enregistrées** mémorise la section, les filtres et le tri. Les nouvelles fiches qui correspondent aux critères apparaissent automatiquement.
+- Le mode liste, grille ou tableau, le tri, le thème clair, sombre ou système et la densité sont conservés localement. Les paramètres permettent aussi de choisir la page d’accueil et les valeurs de capture par défaut. L’interface est disponible en français.
+- Utilise **Ctrl+K** ou **⌘K** pour ouvrir la palette, les flèches pour parcourir les résultats, **Entrée** pour choisir et **Échap** pour fermer. Les actions groupées portent sur tous les résultats filtrés lorsque tu coches la case de sélection globale. Le tableau présente 40 fiches par page.
+
+`search-engine.js` sépare la recherche et les statistiques de l’interface. `dashboard-ui.js` gère les détails, l’accueil, les paramètres et la palette. `preferences.js` garde les préférences et les vues sous `library:preferences` et `library:saved-views`. Les fiches continuent d’utiliser le stockage existant et se synchronisent via les événements de Chrome.
+
+### Mesures locales
+
+Mesures dans Chromium sur ce poste avec des fiches synthétiques et un stockage simulé. La recherche approximative et le rendu d’une page de tableau sont des médianes sur 15 passages. Les temps excluent la lecture du stockage et le délai de saisie de 120 ms.
+
+| Ressources | Construction de l’index | Recherche « sprng boot » | Tableau de 40 lignes, mise en page comprise |
+| ---: | ---: | ---: | ---: |
+| 100 | 5,8 ms | 0,8 ms | 46,1 ms |
+| 1 000 | 33,4 ms | 3,6 ms | 39,6 ms |
+| 5 000 | 198,7 ms | 21,2 ms | 45,6 ms |
+
 ## Gérer et capturer des ressources
 
 Le formulaire permet de choisir le type, la priorité et le statut. Une note, un bug ou une idée de projet peut être enregistré sans URL. Dans la liste, tu peux ajouter un favori, archiver une fiche ou la restaurer depuis **Archives**. La recherche porte aussi sur la description et le domaine. Les filtres par type, statut, priorité et favoris se combinent avec le tri par date d’ajout, modification ou titre.
@@ -102,6 +123,9 @@ Le catalogue versionné `library:catalog` conserve les collections et les tags a
 10. Crée deux collections contenant chacune une sous-collection nommée **Docs**. Fusionne-les, saisis un nouveau nom pour résoudre le conflit, puis vérifie le chemin et les notes des ressources. Supprime ensuite la collection cible en choisissant des destinations pour les ressources et les sous-collections.
 11. Crée deux tags, assigne-les à plusieurs fiches et teste **Tous les tags**, **Au moins un tag** et **Sans tags**. Fusionne les tags, puis supprime le tag restant. Les fiches doivent rester disponibles.
 12. Dans le popup, importe deux URL, applique une collection et un tag communs, puis ajoute un tag propre à une ligne. Rouvre le popup et la bibliothèque pour vérifier les affectations et la provenance. Teste aussi un déplacement groupé et un déplacement par glisser-déposer.
+13. Clique deux fois sur **Ouvrir ma bibliothèque** depuis le popup. Vérifie que Chrome revient au même onglet. Capture une page pendant que la bibliothèque est ouverte et vérifie que la nouvelle fiche apparaît sans rechargement.
+14. Cherche `sprng boot`, combine un filtre de statut et un tag, enregistre la vue, puis alterne liste, grille et tableau. Rouvre l’onglet et vérifie que la vue enregistrée et la préférence d’affichage sont toujours disponibles.
+15. Ouvre une fiche via **Ctrl+K**, modifie sa description, puis vérifie sa note et sa date de dernière consultation. Passe au thème sombre, puis ouvre le popup pour vérifier que le thème suit. Teste une restauration groupée et annule une suppression groupée avant de la confirmer sur des fiches de test.
 
 ### Tests automatisés
 

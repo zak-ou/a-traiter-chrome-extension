@@ -21,6 +21,15 @@ const sortFilter = document.querySelector("#sort");
 const emptyMessage = document.querySelector(".empty");
 const cardList = document.querySelector(".cards");
 const cards = new Map();
+let popupCaptureDefaults = {};
+document.querySelector("#open-library").addEventListener("click", async () => {
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "open-library" });
+    if (!result?.ok) throw new Error();
+  } catch {
+    feedback.textContent = "Impossible d’ouvrir la bibliothèque. Réessaie.";
+  }
+});
 const cardPlacement = placementControls(document.querySelector("#card-placement"));
 let popupCatalog = { collections: [], tags: [] };
 let activeView = "pending";
@@ -265,8 +274,9 @@ function resetForm({ close = false } = {}) {
   editSnapshot = null;
   capturedPage = null;
   form.reset();
-  cardPlacement.value = {};
-  typeInput.value = "OTHER";
+  cardPlacement.value = popupCaptureDefaults;
+  typeInput.value = popupCaptureDefaults.type || "OTHER";
+  form.elements.namedItem("status").value = popupCaptureDefaults.status || "INBOX";
   clearValidation();
   formTitle.textContent = "Nouvelle fiche";
   captureButton.hidden = false;
@@ -327,6 +337,8 @@ async function loadCards() {
     const entries = await chrome.storage.local.get(null);
     popupCatalog = entries[libraryKey] || { collections: [], tags: [] };
     cardPlacement.refresh(popupCatalog);
+    popupCaptureDefaults = await captureDefaults();
+    if (editingId === null && form.hidden) resetForm();
     pauseCapture.checked = entries[capturePausedKey] === true;
     pauseCapture.disabled = false;
     updateCaptureButton();
@@ -344,6 +356,7 @@ async function loadCards() {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
+  if (changes[preferencesKey]) captureDefaults().then(defaults => { popupCaptureDefaults = defaults; }).catch(console.error);
   if (changes[libraryKey]) {
     popupCatalog = changes[libraryKey].newValue || { collections: [], tags: [] };
     cardPlacement.refresh(popupCatalog);
@@ -402,7 +415,7 @@ captureButton.addEventListener("click", async () => {
     capturedPage = page;
     titleInput.value = page.title;
     linkInput.value = page.link;
-    typeInput.value = suggestType(page.link);
+    typeInput.value = popupCaptureDefaults.type || suggestType(page.link);
     const description = form.elements.namedItem("description");
     const note = form.elements.namedItem("note");
     description.value ||= page.description || page.openGraphDescription || "";

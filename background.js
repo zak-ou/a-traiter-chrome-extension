@@ -1,4 +1,4 @@
-importScripts("card-storage.js", "resource-manager.js");
+importScripts("card-storage.js", "resource-manager.js", "library-store.js", "preferences.js");
 
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
@@ -46,6 +46,7 @@ async function saveSelectionCard({ title, note, link }) {
 
   const cleanTitle = typeof title === "string" ? title.trim() : "";
   await resourceManager.create({
+    ...await captureDefaults(),
     title: cleanTitle || cleanLink,
     note: cleanNote,
     link: cleanLink,
@@ -101,6 +102,23 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "open-library" && sender.url === chrome.runtime.getURL("popup.html")) {
+    serializeResourceWrite(async () => {
+      const url = chrome.runtime.getURL("library.html");
+      const [context] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
+      if (context?.tabId >= 0) {
+        try {
+          await chrome.tabs.update(context.tabId, { active: true });
+          await chrome.windows.update(context.windowId, { focused: true });
+          return;
+        } catch {
+          // The existing tab may have closed during activation.
+        }
+      }
+      await chrome.tabs.create({ url });
+    }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type !== "save-selection") return;
 
   saveSelectionCard({

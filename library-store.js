@@ -208,6 +208,10 @@ function changeResources(ids, changes) {
         card.previousStatus = changes.status === "ARCHIVED" ? card.status : null;
         card.status = changes.status;
       }
+      if (changes.restore && card.status === "ARCHIVED") {
+        card.status = card.previousStatus || "INBOX";
+        card.previousStatus = null;
+      }
       affected.add(card);
     }
   });

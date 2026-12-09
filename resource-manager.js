@@ -95,7 +95,10 @@ const resourceManager = {
     });
   },
   remove(id) {
-    return serializeResourceWrite(() => chrome.storage.local.remove(cardKeyPrefix + id));
+    return this.removeMany([id]);
+  },
+  removeMany(ids) {
+    return serializeResourceWrite(() => chrome.storage.local.remove([...new Set(ids)].map(id => cardKeyPrefix + id)));
   },
   archive(card) {
     return this.update(card.id, { status: "ARCHIVED", previousStatus: card.status });
