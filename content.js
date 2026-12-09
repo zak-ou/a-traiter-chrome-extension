@@ -276,11 +276,13 @@
 
   document.addEventListener("mouseup", scheduleSelectionCheck, true);
   document.addEventListener("keyup", event => {
-    if (event.key === "Escape") {
+    const key = event.key;
+    if (typeof key !== "string") return;
+    if (key === "Escape") {
       hidePill();
       return;
     }
-    if (event.shiftKey || event.key.startsWith("Arrow") || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a")) {
+    if (event.shiftKey || key.startsWith("Arrow") || ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "a")) {
       scheduleSelectionCheck();
     }
   }, true);
