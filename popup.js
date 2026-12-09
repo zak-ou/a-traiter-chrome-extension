@@ -12,10 +12,12 @@ const deleteDialog = document.querySelector("#delete-dialog");
 const deleteMessage = document.querySelector("#delete-message");
 const feedback = document.querySelector(".feedback");
 const viewButtons = document.querySelectorAll("[data-view]");
-const pendingCount = document.querySelector('[data-count="pending"]');
-const doneCount = document.querySelector('[data-count="done"]');
 const searchInput = document.querySelector("#search");
 const typeFilter = document.querySelector("#type-filter");
+const statusFilter = document.querySelector("#status-filter");
+const priorityFilter = document.querySelector("#priority-filter");
+const favoriteFilter = document.querySelector("#favorite-filter");
+const sortFilter = document.querySelector("#sort");
 const emptyMessage = document.querySelector(".empty");
 const cardList = document.querySelector(".cards");
 const cards = new Map();
@@ -23,17 +25,44 @@ let activeView = "pending";
 let listMessage = "Chargement des fiches…";
 let editingId = null;
 let deletingId = null;
+let capturedPage = null;
 
 const emptyMessages = {
   pending: "Aucune fiche à traiter.",
-  done: "Aucune fiche traitée."
+  done: "Aucune fiche traitée.",
+  archived: "Aucune fiche archivée."
 };
 
 for (const button of viewButtons) {
   button.addEventListener("click", () => showView(button.dataset.view));
 }
 searchInput.addEventListener("input", renderCards);
-typeFilter.addEventListener("change", renderCards);
+for (const filter of [typeFilter, statusFilter, priorityFilter, favoriteFilter, sortFilter]) {
+  filter.addEventListener("change", renderCards);
+}
+statusFilter.addEventListener("change", () => {
+  if (statusFilter.value) showView(resourceView(statusFilter.value));
+});
+
+function populateTypes(select) {
+  for (const [code, [label, icon]] of Object.entries(resourceTypes)) {
+    select.add(new Option(`${icon} ${label}`, code));
+  }
+}
+
+const typeInput = form.elements.namedItem("type");
+populateTypes(typeInput);
+typeInput.querySelector('[value="OTHER"]').defaultSelected = true;
+typeInput.value = "OTHER";
+populateTypes(typeFilter);
+for (const [code, label] of Object.entries(resourceStatuses)) {
+  form.elements.namedItem("status").add(new Option(label, code));
+  statusFilter.add(new Option(label, code));
+}
+for (const [code, label] of Object.entries(resourcePriorities)) {
+  form.elements.namedItem("priority").add(new Option(label, code));
+  priorityFilter.add(new Option(label, code));
+}
 
 toggleFormButton.addEventListener("click", () => {
   const shouldOpen = form.hidden;
@@ -54,42 +83,37 @@ function setFormOpen(open) {
 
 function showView(view) {
   activeView = view;
+  if (statusFilter.value && resourceView(statusFilter.value) !== view) statusFilter.value = "";
   for (const button of viewButtons) {
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   }
   renderCards();
 }
 
-function normalizeSearch(value) {
-  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-}
-
 function updateCounts() {
-  let pending = 0;
-  let done = 0;
+  const counts = { pending: 0, done: 0, archived: 0 };
   for (const card of cards.values()) {
-    if (card.status === "done") done++;
-    else pending++;
+    counts[resourceView(card.status)]++;
   }
-  pendingCount.textContent = String(pending);
-  doneCount.textContent = String(done);
+  for (const counter of document.querySelectorAll("[data-count]")) {
+    counter.textContent = String(counts[counter.dataset.count]);
+  }
 }
 
 function renderCards() {
   updateCounts();
 
-  const query = normalizeSearch(searchInput.value.trim());
-  const type = typeFilter.value;
-  const visibleCards = [...cards.values()]
-    .filter(card => card.status === activeView)
-    .filter(card => !type || card.type === type)
-    .filter(card => !query || [card.title, card.note, card.link]
-      .some(value => normalizeSearch(value || "").includes(query)))
-    .sort((first, second) => second.createdAt - first.createdAt);
+  const filters = {
+    view: activeView, query: searchInput.value.trim(), type: typeFilter.value,
+    status: statusFilter.value, priority: priorityFilter.value, favorite: favoriteFilter.checked,
+    sort: sortFilter.value
+  };
+  const visibleCards = filterResources(cards.values(), filters);
 
   cardList.replaceChildren(...visibleCards.map(createCardElement));
   cardList.hidden = visibleCards.length === 0;
-  const noCards = query || type ? "Aucune fiche ne correspond aux filtres." : emptyMessages[activeView];
+  const noCards = filters.query || filters.type || filters.status || filters.priority || filters.favorite
+    ? "Aucune fiche ne correspond aux filtres." : emptyMessages[activeView];
   emptyMessage.textContent = cardList.hidden ? listMessage || noCards : "";
   emptyMessage.hidden = !cardList.hidden;
 }
@@ -104,9 +128,25 @@ function createCardElement(card) {
   const type = document.createElement("span");
   type.className = "type-badge";
   type.dataset.type = card.type;
-  type.textContent = card.type;
+  const [label, icon] = resourceTypes[resourceType(card.type)];
+  type.textContent = `${icon} ${label}`;
   header.append(title, type);
   item.append(header);
+
+  const meta = document.createElement("p");
+  meta.className = "resource-meta";
+  appendFavicon(meta, card.favicon);
+  const date = Number.isFinite(card.createdAt) ? new Date(card.createdAt).toLocaleDateString("fr") : "";
+  meta.append([
+    card.domain, resourceStatuses[card.status], resourcePriorities[card.priority], date,
+    card.favorite ? "★ Favori" : ""
+  ].filter(Boolean).join(" · "));
+  item.append(meta);
+  if (card.description) {
+    const description = document.createElement("p");
+    description.textContent = card.description;
+    item.append(description);
+  }
 
   if (card.note) {
     const note = document.createElement("p");
@@ -123,24 +163,53 @@ function createCardElement(card) {
     link.title = card.link;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
+    link.addEventListener("click", () => {
+      resourceManager.recordAccess(card.id).catch(console.error);
+    });
+    link.addEventListener("auxclick", event => {
+      if (event.button === 1) resourceManager.recordAccess(card.id).catch(console.error);
+    });
     item.append(link);
   }
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
-  const nextStatus = card.status === "pending" ? "done" : "pending";
+  const nextStatus = card.status === "COMPLETED" ? "INBOX" : "COMPLETED";
 
   const editButton = createAction("Modifier", () => startEdit(card));
   const statusButton = createAction(
-    nextStatus === "done" ? "Marquer traitée" : "Remettre à traiter",
+    nextStatus === "COMPLETED" ? "Marquer traitée" : "Remettre à traiter",
     () => moveCard(card, nextStatus),
     "action-status"
   );
   const deleteButton = createAction("Supprimer", () => confirmDeletion(card), "action-delete");
 
-  actions.append(editButton, statusButton, deleteButton);
+  const favoriteButton = createAction(card.favorite ? "Retirer des favoris" : "Ajouter aux favoris",
+    () => runMutation(() => resourceManager.update(card.id, { favorite: !card.favorite }), "Impossible de modifier le favori."));
+  favoriteButton.setAttribute("aria-pressed", String(Boolean(card.favorite)));
+  const archived = card.status === "ARCHIVED";
+  const archiveButton = createAction(archived ? "Restaurer" : "Archiver", () => runMutation(async () => {
+    await (archived ? resourceManager.restore(card) : resourceManager.archive(card));
+    focusActiveView();
+    feedback.textContent = archived ? "Fiche restaurée." : "Fiche archivée.";
+  }, "Impossible de modifier l’archive."));
+  actions.append(editButton, favoriteButton);
+  if (!archived) actions.append(statusButton);
+  actions.append(archiveButton, deleteButton);
   item.append(actions);
   return item;
+}
+
+function appendFavicon(container, favicon) {
+  if (!isWebLink(favicon)) return;
+  const image = document.createElement("img");
+  image.className = "resource-favicon";
+  image.alt = "";
+  image.referrerPolicy = "no-referrer";
+  image.loading = "lazy";
+  image.addEventListener("error", () => image.remove(), { once: true });
+  image.src = favicon;
+  container.append(image, " ");
 }
 
 function createAction(label, action, className = "") {
@@ -167,12 +236,14 @@ function startEdit(card) {
     return;
   }
   editingId = card.id;
+  capturedPage = null;
   formTitle.textContent = "Modifier la fiche";
   captureButton.hidden = true;
   cancelEditButton.hidden = false;
-  for (const field of ["title", "type", "note", "link"]) {
+  for (const field of ["title", "status", "priority", "description", "note", "link"]) {
     form.elements.namedItem(field).value = card[field] || "";
   }
+  typeInput.value = resourceType(card.type);
   clearValidation();
   window.scrollTo({ top: 0, behavior: "smooth" });
   titleInput.focus();
@@ -180,17 +251,14 @@ function startEdit(card) {
 
 function resetForm({ close = false } = {}) {
   editingId = null;
+  capturedPage = null;
   form.reset();
+  typeInput.value = "OTHER";
   clearValidation();
   formTitle.textContent = "Nouvelle fiche";
   captureButton.hidden = false;
   cancelEditButton.hidden = true;
   if (close) setFormOpen(false);
-}
-
-async function saveCard(card) {
-  const resource = await writeCard(card);
-  cards.set(resource.id, resource);
 }
 
 async function runMutation(action, errorMessage) {
@@ -212,10 +280,9 @@ function focusActiveView() {
 
 function moveCard(card, status) {
   return runMutation(async () => {
-    await saveCard({ ...card, status });
-    renderCards();
+    await resourceManager.update(card.id, { status });
     focusActiveView();
-    feedback.textContent = status === "done" ? "Fiche marquée comme traitée." : "Fiche remise dans À traiter.";
+    feedback.textContent = status === "COMPLETED" ? "Fiche marquée comme traitée." : "Fiche remise dans À traiter.";
   }, "Impossible de déplacer la fiche. Réessaie.");
 }
 
@@ -232,7 +299,7 @@ deleteDialog.addEventListener("close", () => {
   if (!id || deleteDialog.returnValue !== "delete" || saveButton.disabled) return;
 
   return runMutation(async () => {
-    await chrome.storage.local.remove(cardKeyPrefix + id);
+    await resourceManager.remove(id);
     cards.delete(id);
     if (editingId === id) resetForm({ close: true });
     renderCards();
@@ -283,6 +350,9 @@ form.addEventListener("input", clearValidation);
 
 function updateCaptureButton() {
   captureButton.disabled = captureInProgress || pauseCapture.checked;
+  for (const id of ["capture-links", "capture-tabs"]) {
+    document.getElementById(id).disabled = pauseCapture.checked;
+  }
 }
 
 pauseCapture.addEventListener("change", async () => {
@@ -306,19 +376,20 @@ captureButton.addEventListener("click", async () => {
   captureInProgress = true;
   updateCaptureButton();
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const page = await captureActivePage(false);
     if (editingId !== null || pauseCapture.checked) return;
-    if (!isWebLink(tab?.url)) {
-      feedback.textContent = "Ouvre une page Web en HTTP ou HTTPS pour la capturer.";
-      return;
-    }
-
-    titleInput.value = tab.title?.trim() || tab.url;
-    linkInput.value = tab.url;
+    capturedPage = page;
+    titleInput.value = page.title;
+    linkInput.value = page.link;
+    typeInput.value = suggestType(page.link);
+    const description = form.elements.namedItem("description");
+    const note = form.elements.namedItem("note");
+    description.value ||= page.description || page.openGraphDescription || "";
+    note.value ||= page.note || "";
     clearValidation();
     titleInput.focus();
-  } catch {
-    feedback.textContent = "Impossible de capturer la page. Réessaie.";
+  } catch (error) {
+    feedback.textContent = error.message;
   } finally {
     captureInProgress = false;
     updateCaptureButton();
@@ -350,17 +421,31 @@ form.addEventListener("submit", async event => {
 
   const existingCard = cards.get(editingId);
   const details = {
+    ...(capturedPage?.link === link ? {
+      ...capturedPage, originalTitle: capturedPage.title, captureMethod: "page"
+    } : {}),
     title,
     type: fields.get("type"),
+    status: fields.get("status"),
+    priority: fields.get("priority") || null,
+    description: fields.get("description").trim(),
     note: fields.get("note").trim(),
     link
   };
-  const card = existingCard ? { ...existingCard, ...details } : newCard(details);
+  if (details.status === "ARCHIVED" && existingCard?.status !== "ARCHIVED") {
+    details.previousStatus = existingCard?.status || "INBOX";
+  }
+  if (existingCard && existingCard.link !== link) details.favicon = "";
+  if (link !== existingCard?.link && findDuplicate(cards.values(), link, editingId)) {
+    showDuplicateReview(details, editingId);
+    return;
+  }
 
   await runMutation(async () => {
-    await saveCard(card);
+    const resource = existingCard ? await resourceManager.update(existingCard.id, details) : await resourceManager.create(details);
+    cards.set(resource.id, resource);
     resetForm({ close: true });
-    showView(card.status);
+    showView(resourceView(resource.status));
     feedback.textContent = existingCard ? "Modifications enregistrées." : "Fiche enregistrée.";
   }, "Impossible d’enregistrer la fiche. Réessaie.");
 });

@@ -24,6 +24,17 @@ Coche **Mettre les captures en pause** dans le popup pour désactiver la capture
 
 Pour désactiver toute l’extension, utilise son interrupteur dans `chrome://extensions`.
 
+## Gérer et capturer des ressources
+
+Le formulaire permet de choisir le type, la priorité et le statut. Une note, un bug ou une idée de projet peut être enregistré sans URL. Dans la liste, tu peux ajouter un favori, archiver une fiche ou la restaurer depuis **Archives**. La recherche porte aussi sur la description et le domaine. Les filtres par type, statut, priorité et favoris se combinent avec le tri par date d’ajout, modification ou titre.
+
+- **Capturer cette page** préremplit le titre, le lien, les métadonnées disponibles et un type suggéré, que tu peux corriger. Les métadonnées du document sont lues avec `activeTab` et `scripting` au clic.
+- **Capturer les ressources de cette page** affiche les liens HTTP et HTTPS présents dans la page active, sans ouvrir les destinations. Tu peux changer leur titre et leur type, puis sélectionner les liens à enregistrer.
+- **Coller des URL** accepte une URL par ligne. La prévisualisation compte les lignes invalides et les liens répétés, puis laisse choisir parmi les liens valides.
+- **Choisir des onglets ouverts** demande la permission facultative `tabs` pour lire l’URL, le titre et le favicon des onglets Web. Si Chrome ferme le popup après la demande, rouvre-le et relance la commande.
+
+Un doublon est signalé quand l’URL correspond à une fiche existante, après retrait des paramètres de suivi courants. Tu peux l’ignorer, ouvrir la fiche existante, en mettre à jour le titre et le type en conservant ses notes, ou confirmer un enregistrement séparé.
+
 ## Fonctionnalités
 
 - **Gestion complète des fiches** : créer, modifier, passer entre les statuts *À traiter* et *Traité*, et supprimer avec boîte de confirmation.
@@ -57,7 +68,9 @@ Pour désactiver toute l’extension, utilise son interrupteur dans `chrome://ex
 
 Le popup gère les fiches. Le script de contenu fournit le bouton flottant et le service worker traite les captures de sélection et met à jour le badge. Les chemins de capture partagent le même stockage. L’ensemble reste une extension Chrome autonome, sans backend.
 
-Le schéma de ressource version 1 conserve les clés `card:<id>` et les champs existants `id`, `title` (titre original), `type`, `note`, `link`, `status` et `createdAt`. Il ajoute les champs de description, de classement, de consultation et d’analyse. Les anciennes fiches reçoivent les valeurs par défaut à la lecture. Leur format est enregistré à la prochaine modification. Une date inconnue reste vide et les champs déjà renseignés sont conservés.
+Le schéma de ressource version 2 conserve les clés `card:<id>` et les champs existants. `pending` correspond à `INBOX` et `done` à `COMPLETED`. `TO_READ` et `IN_PROGRESS` apparaissent aussi dans **À traiter**. `ARCHIVED` apparaît dans **Archives** et la restauration récupère le statut précédent. Les types historiques **Notion**, **Lien** et **Idée** restent disponibles. Les anciennes fiches sont adaptées à la lecture et enregistrées au nouveau format à la prochaine écriture.
+
+`resource-manager.js` centralise les opérations métier. `metadata-extractor.js` extrait les métadonnées et propose un type via des règles locales. `batch-capture.js` gère la prévisualisation et la validation des sélections. Les nouvelles fiches d’un lot partagent un identifiant de capture. Pour les liens extraits d’une page, le lot conserve aussi le titre et l’URL de la source.
 
 Les collections et tags pourront avoir leurs propres identifiants locaux. Les paramètres IA, les traitements en file, les conversations et l’historique d’actions seront stockés séparément des fiches dans les phases prévues. Cette première phase conserve `chrome.storage.local`. Le choix d’IndexedDB pourra être réévalué au moment d’ajouter la recherche et les opérations en masse.
 
@@ -67,3 +80,11 @@ Les collections et tags pourront avoir leurs propres identifiants locaux. Les pa
 2. Recharge l’extension depuis `chrome://extensions`, en gardant la même installation. Ouvre **Traité** et vérifie que la fiche et son lien sont toujours présents.
 3. Modifie sa note, remets-la dans **À traiter**, ferme le popup et rouvre-le. Vérifie que la nouvelle note persiste.
 4. Actualise une page HTTPS et vérifie que la capture par le popup et la capture de texte créent toujours de nouvelles fiches. Active ensuite la pause et vérifie que les captures sont suspendues.
+5. Sur une page comportant plusieurs liens, ouvre **Capturer les ressources de cette page**. Modifie le titre d’une ligne, sélectionne deux liens, puis enregistre. Seules ces deux fiches doivent apparaître.
+6. Colle deux URL valides, une ligne invalide et une variante d’une URL avec `utm_source=test`. Vérifie le compte des entrées ignorées. Si la fiche existe déjà, teste la mise à jour avec une note personnelle déjà renseignée.
+7. Ouvre deux onglets Web et un onglet interne à Chrome. Lance **Choisir des onglets ouverts**, autorise l’accès et enregistre un seul des deux onglets Web. Vérifie qu’il persiste après réouverture du popup.
+8. Hors connexion, crée une note sans URL, modifie sa priorité, ajoute-la aux favoris, archive-la puis restaure-la. Vérifie les filtres et le tri.
+
+### Tests automatisés
+
+Exécute `node --test tests/resources.test.cjs` depuis le dossier du projet. Cette suite utilise un stockage simulé et vérifie les fiches historiques, les écritures locales, le classement, l’extraction et la validation des lots.

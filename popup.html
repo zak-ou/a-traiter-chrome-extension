@@ -6,7 +6,10 @@
   <title>À traiter</title>
   <link rel="stylesheet" href="popup.css">
   <script src="card-storage.js" defer></script>
+  <script src="resource-manager.js" defer></script>
+  <script src="metadata-extractor.js" defer></script>
   <script src="popup.js" defer></script>
+  <script src="batch-capture.js" defer></script>
 </head>
 <body>
   <main>
@@ -28,6 +31,12 @@
     </label>
 
     <p class="feedback" role="status"></p>
+    <details class="capture-tools">
+      <summary>Capturer plusieurs ressources</summary>
+      <button id="capture-links" type="button" disabled>Capturer les ressources de cette page</button>
+      <button id="capture-tabs" type="button" disabled>Choisir des onglets ouverts</button>
+      <button id="import-links" type="button">Coller des URL</button>
+    </details>
 
     <form id="card-form" aria-labelledby="form-title" hidden>
       <div class="form-header">
@@ -43,13 +52,7 @@
       <div class="form-row">
         <div class="field">
           <label for="type">Type</label>
-          <select id="type" name="type">
-            <option>Notion</option>
-            <option>Bug</option>
-            <option>Lien</option>
-            <option>Idée</option>
-            <option selected>Autre</option>
-          </select>
+          <select id="type" name="type"></select>
         </div>
 
         <div class="field">
@@ -62,6 +65,18 @@
         <label for="note">Note <span class="hint">(facultative)</span></label>
         <textarea id="note" name="note" rows="2" placeholder="Extrait, contexte ou action à faire…"></textarea>
       </div>
+
+      <details>
+        <summary>Description, statut et priorité</summary>
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" name="description" rows="2"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="field"><label for="status">Statut</label><select id="status" name="status"></select></div>
+          <div class="field"><label for="priority">Priorité</label><select id="priority" name="priority"><option value="">Sans priorité</option></select></div>
+        </div>
+      </details>
 
       <div class="form-actions">
         <button type="submit" class="btn-primary" disabled>Enregistrer</button>
@@ -77,6 +92,9 @@
         <button type="button" aria-pressed="false" data-view="done">
           Traité <span class="view-count" data-count="done">0</span>
         </button>
+        <button type="button" aria-pressed="false" data-view="archived">
+          Archives <span class="view-count" data-count="archived">0</span>
+        </button>
       </div>
 
       <div class="filters" role="group" aria-label="Filtres des fiches">
@@ -88,19 +106,41 @@
           <label for="type-filter">Filtrer par type</label>
           <select id="type-filter">
             <option value="">Tous les types</option>
-            <option>Notion</option>
-            <option>Bug</option>
-            <option>Lien</option>
-            <option>Idée</option>
-            <option>Autre</option>
           </select>
         </div>
+        <div class="field"><label for="status-filter">Statut</label><select id="status-filter"><option value="">Tous les statuts</option></select></div>
+        <div class="field"><label for="priority-filter">Priorité</label><select id="priority-filter"><option value="">Toutes les priorités</option></select></div>
+        <div class="field"><label for="sort">Trier par</label>
+          <select id="sort"><option value="created">Date d’ajout</option><option value="updated">Modification</option><option value="title">Titre</option></select>
+        </div>
+        <label class="capture-setting"><input id="favorite-filter" type="checkbox"> Favoris</label>
       </div>
 
       <p class="empty" role="status">Chargement des fiches…</p>
       <ul class="cards" aria-label="Liste des fiches" hidden></ul>
     </section>
   </main>
+
+  <dialog id="batch-dialog" aria-labelledby="batch-title">
+    <h2 id="batch-title">Sélectionner les ressources</h2>
+    <form id="import-form" hidden>
+      <label for="import-urls">Une URL par ligne</label>
+      <textarea id="import-urls" rows="4" required></textarea>
+      <button type="submit">Prévisualiser</button>
+    </form>
+    <p id="batch-message" role="status"></p>
+    <div id="batch-preview" hidden>
+      <label for="batch-search">Rechercher dans les liens</label>
+      <input id="batch-search" type="search">
+      <label class="capture-setting"><input id="batch-all" type="checkbox"> Tout sélectionner (liens affichés)</label>
+      <p id="batch-count" role="status"></p>
+      <ul id="batch-list"></ul>
+    </div>
+    <div class="form-actions">
+      <button id="batch-cancel" type="button">Annuler</button>
+      <button id="batch-save" class="btn-primary" type="button" disabled>Enregistrer la sélection</button>
+    </div>
+  </dialog>
 
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-message">
     <h2 id="delete-title">Supprimer la fiche ?</h2>

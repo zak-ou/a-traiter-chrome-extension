@@ -3,7 +3,8 @@
   "name": "À traiter",
   "version": "0.1.0",
   "description": "Un carnet pour retrouver ce que vous voulez traiter plus tard.",
-  "permissions": ["storage", "activeTab", "contextMenus"],
+  "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
+  "optional_permissions": ["tabs"],
   "background": {
     "service_worker": "background.js"
   },

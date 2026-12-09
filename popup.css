@@ -659,3 +659,15 @@ dialog form {
   padding: 0;
   border: 0;
 }
+.capture-tools { margin: 8px 0; }
+.capture-tools summary { cursor: pointer; margin-bottom: 6px; }
+.capture-tools button { margin: 2px 0; }
+.resource-meta { font-size: .85em; overflow-wrap: anywhere; }
+.resource-favicon { width: 16px; height: 16px; object-fit: contain; vertical-align: middle; }
+#batch-dialog { max-height: 90vh; width: min(370px, calc(100% - 24px)); }
+#batch-list { max-height: 220px; overflow: auto; padding: 0 4px 0 0; }
+#batch-list li { list-style: none; border-top: 1px solid currentColor; padding: 8px 0; }
+#batch-list label { display: block; overflow-wrap: anywhere; }
+#batch-list input[type="checkbox"] { width: auto; }
+#batch-list input[type="text"], #batch-list select { margin: 4px 0; }
+#batch-count { font-variant-numeric: tabular-nums; }

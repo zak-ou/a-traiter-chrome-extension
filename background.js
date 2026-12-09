@@ -1,4 +1,4 @@
-importScripts("card-storage.js");
+importScripts("card-storage.js", "resource-manager.js");
 
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
@@ -19,7 +19,7 @@ async function updateBadge() {
 
     let pendingCount = 0;
     for (const [key, card] of Object.entries(entries)) {
-      if (key.startsWith(cardKeyPrefix) && card && card.status !== "done") {
+      if (key.startsWith(cardKeyPrefix) && card && resourceView(readResource(card).status) === "pending") {
         pendingCount++;
       }
     }
@@ -45,11 +45,12 @@ async function saveSelectionCard({ title, note, link }) {
   if (!cleanNote || !isWebLink(cleanLink)) return false;
 
   const cleanTitle = typeof title === "string" ? title.trim() : "";
-  await writeCard(newCard({
+  await resourceManager.create({
     title: cleanTitle || cleanLink,
     note: cleanNote,
-    link: cleanLink
-  }));
+    link: cleanLink,
+    captureMethod: "selection"
+  });
   return true;
 }
 

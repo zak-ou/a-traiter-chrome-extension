@@ -1,12 +1,13 @@
 const cardKeyPrefix = "card:";
 const capturePausedKey = "capturePaused";
-const resourceSchemaVersion = 1;
+const resourceSchemaVersion = 2;
 
 function readResource(card) {
   // Unversioned cards already have the required identity and capture fields.
   if (card.schemaVersion >= resourceSchemaVersion) return card;
 
   return {
+    originalTitle: card.title,
     improvedTitle: "",
     description: "",
     summary: "",
@@ -21,6 +22,8 @@ function readResource(card) {
     lastViewedAt: null,
     aiStatus: "not_analyzed",
     ...card,
+    domain: getDomain(card.link),
+    status: { pending: "INBOX", done: "COMPLETED" }[card.status] || card.status || "INBOX",
     schemaVersion: resourceSchemaVersion
   };
 }
@@ -31,20 +34,32 @@ function isWebLink(value) {
   return protocol === "https:" || protocol === "http:";
 }
 
-function newCard({ title, type = "Autre", note = "", link = "" }) {
+function getDomain(link) {
+  return isWebLink(link) ? new URL(link).hostname : "";
+}
+
+function newCard(details) {
   return readResource({
+    type: "OTHER",
+    note: "",
+    link: "",
+    ...details,
     id: crypto.randomUUID(),
     createdAt: Date.now(),
-    status: "pending",
-    title,
-    type,
-    note,
-    link
+    status: details.status || "INBOX"
   });
 }
 
 async function writeCard(card) {
-  const resource = { ...readResource(card), updatedAt: Date.now() };
-  await chrome.storage.local.set({ [cardKeyPrefix + resource.id]: resource });
+  const [resource] = await writeCards([card]);
   return resource;
+}
+
+async function writeCards(cards) {
+  const updatedAt = Date.now();
+  const resources = cards.map(card => ({ ...readResource(card), domain: getDomain(card.link), updatedAt }));
+  if (resources.length) {
+    await chrome.storage.local.set(Object.fromEntries(resources.map(card => [cardKeyPrefix + card.id, card])));
+  }
+  return resources;
 }
