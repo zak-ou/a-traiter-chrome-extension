@@ -52,3 +52,18 @@ Pour désactiver toute l’extension, utilise son interrupteur dans `chrome://ex
 
 - La capture de page et la capture de sélection sont limitées aux URL en `http://` et `https://`. Le bouton flottant est indisponible sur les pages où Chrome bloque les scripts de contenu, comme le Chrome Web Store.
 - Les fiches et le réglage de pause sont stockés dans `chrome.storage.local`, dans le profil du navigateur.
+
+## Architecture et compatibilité des données
+
+Le popup gère les fiches. Le script de contenu fournit le bouton flottant et le service worker traite les captures de sélection et met à jour le badge. Les chemins de capture partagent le même stockage. L’ensemble reste une extension Chrome autonome, sans backend.
+
+Le schéma de ressource version 1 conserve les clés `card:<id>` et les champs existants `id`, `title` (titre original), `type`, `note`, `link`, `status` et `createdAt`. Il ajoute les champs de description, de classement, de consultation et d’analyse. Les anciennes fiches reçoivent les valeurs par défaut à la lecture. Leur format est enregistré à la prochaine modification. Une date inconnue reste vide et les champs déjà renseignés sont conservés.
+
+Les collections et tags pourront avoir leurs propres identifiants locaux. Les paramètres IA, les traitements en file, les conversations et l’historique d’actions seront stockés séparément des fiches dans les phases prévues. Cette première phase conserve `chrome.storage.local`. Le choix d’IndexedDB pourra être réévalué au moment d’ajouter la recherche et les opérations en masse.
+
+### Vérifier une mise à jour
+
+1. Depuis une version précédente, crée une fiche avec un titre, une note et un lien, puis marque-la comme traitée.
+2. Recharge l’extension depuis `chrome://extensions`, en gardant la même installation. Ouvre **Traité** et vérifie que la fiche et son lien sont toujours présents.
+3. Modifie sa note, remets-la dans **À traiter**, ferme le popup et rouvre-le. Vérifie que la nouvelle note persiste.
+4. Actualise une page HTTPS et vérifie que la capture par le popup et la capture de texte créent toujours de nouvelles fiches. Active ensuite la pause et vérifie que les captures sont suspendues.

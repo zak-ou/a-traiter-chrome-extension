@@ -189,8 +189,8 @@ function resetForm({ close = false } = {}) {
 }
 
 async function saveCard(card) {
-  await writeCard(card);
-  cards.set(card.id, card);
+  const resource = await writeCard(card);
+  cards.set(resource.id, resource);
 }
 
 async function runMutation(action, errorMessage) {
@@ -248,7 +248,7 @@ async function loadCards() {
     pauseCapture.disabled = false;
     updateCaptureButton();
     for (const [key, card] of Object.entries(entries)) {
-      if (key.startsWith(cardKeyPrefix)) cards.set(card.id, card);
+      if (key.startsWith(cardKeyPrefix)) cards.set(card.id, readResource(card));
     }
     listMessage = "";
     saveButton.disabled = false;
@@ -270,7 +270,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (!key.startsWith(cardKeyPrefix)) continue;
     const id = key.slice(cardKeyPrefix.length);
     if (newValue) {
-      cards.set(id, newValue);
+      cards.set(id, readResource(newValue));
     } else {
       cards.delete(id);
     }
