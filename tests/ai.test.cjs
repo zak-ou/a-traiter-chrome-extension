@@ -206,9 +206,17 @@ test("popup-only capture prefill returns validated fields without saving a resou
   const f = fixture((_, options) => {
     const body = JSON.parse(options.body);
     assert.equal(body.response_format.json_schema.name, "capture_draft_v1");
-    return completion('{"title":"Guide Kafka","description":"Introduction à Kafka.","type":"TUTORIAL"}');
+    const context = JSON.parse(body.messages[1].content);
+    assert.ok(context.existingTags.includes("Apache Kafka"));
+    return completion(JSON.stringify({
+      title: "Guide Kafka", description: "Introduction à Kafka.", type: "TUTORIAL",
+      tags: ["apache-kafka", "Introduction", "INTRODUCTION"],
+      collectionId: context.collections[0].id, newCollectionName: ""
+    }));
   });
   await f.start();
+  const existing = await f.eval('tagManager.save({ name: "Apache Kafka" })');
+  const collection = await f.eval('collectionManager.save({ name: "Kafka" })');
   const fields = { requestId: "prefill-check-001", metadata: {
     title: "Intro Kafka", description: "", domain: "example.org", language: "fr", type: "WEBSITE"
   } };
@@ -217,7 +225,25 @@ test("popup-only capture prefill returns validated fields without saving a resou
   const result = await f.send("AI_PREFILL_CAPTURE", fields, popup);
   assert.equal(result.structuredData.title, "Guide Kafka");
   assert.equal(result.structuredData.type, "TUTORIAL");
+  assert.equal(result.structuredData.tags.length, 2);
+  assert.equal(result.structuredData.tags[0].id, existing.id);
+  assert.equal(result.structuredData.tags[1].id, null);
+  assert.equal(result.structuredData.collection.id, collection.id);
   assert.equal(Object.keys(f.local).filter(key => key.startsWith("card:")).length, 0);
+  assert.equal(f.local["library:catalog"].tags.length, 1);
+});
+
+test("approved draft organization reuses tags and the collection during concurrent saves", async () => {
+  const f = fixture(() => assert.fail("No network necessary"));
+  const [a, b] = await f.eval(`Promise.all([
+    resourceManager.create({ title: "Guide", newCollectionName: "Backend", newTagNames: ["Spring Boot"] }),
+    resourceManager.create({ title: "Cours", newCollectionName: "backend", newTagNames: ["spring-boot", "REST"] })
+  ])`);
+  assert.equal(a.collectionId, b.collectionId);
+  assert.equal(a.tagIds[0], b.tagIds[0]);
+  assert.equal(f.local["library:catalog"].tags.length, 2);
+  assert.equal(f.local["library:catalog"].collections.length, 1);
+  assert.equal(f.local["card:" + a.id].newTagNames, undefined);
 });
 
 test("analysis uses one structured call, ranks local labels and never sends notes or full URLs", async () => {

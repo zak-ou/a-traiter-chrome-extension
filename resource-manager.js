@@ -78,6 +78,9 @@ const resourceManager = {
     return value ? readResource(value) : null;
   },
   create(details) {
+    if (details.newTagNames?.length || details.newCollectionName) {
+      return mutateLibrary((state, affected) => createOrganizedResource(state, affected, details));
+    }
     if (!details.collectionId && !details.tagIds?.length) return writeCard(newCard(details));
     return serializeResourceWrite(async () => {
       await validateResourcePlacement(details);
@@ -113,6 +116,18 @@ const resourceManager = {
     });
   },
   async saveBatch(rows, provenance) {
+    if (rows.some(row => !row.updateId && (row.candidate.newTagNames?.length || row.candidate.newCollectionName))) {
+      return mutateLibrary((state, affected) => {
+        const captureBatchId = crypto.randomUUID();
+        return rows.map(({ candidate, updateId }) => {
+          if (!updateId) return createOrganizedResource(state, affected, { ...candidate, ...provenance, captureBatchId });
+          const current = requireItem(state.resources, updateId);
+          const card = { ...current, title: candidate.title, type: candidate.type };
+          affected.add(card);
+          return card;
+        });
+      });
+    }
     return serializeResourceWrite(async () => {
       const captureBatchId = crypto.randomUUID();
       const records = [];

@@ -4,6 +4,8 @@ const titleInput = document.querySelector("#title");
 const linkInput = document.querySelector("#link");
 const captureButton = document.querySelector("#capture-page");
 const aiCaptureButton = document.querySelector("#capture-ai");
+const aiOrganization = document.querySelector("#capture-ai-organization");
+let aiOrganizationChoices = [];
 const pauseCapture = document.querySelector("#pause-capture");
 let captureInProgress = false;
 const saveButton = form.querySelector('button[type="submit"]');
@@ -281,6 +283,7 @@ function startEdit(card) {
   formTitle.textContent = "Modifier la fiche";
   captureButton.hidden = true;
   aiCaptureButton.hidden = true;
+  showCaptureOrganization();
   captureRevision++;
   cancelEditButton.hidden = false;
   for (const field of ["title", "status", "priority", "description", "note", "link"]) {
@@ -305,6 +308,7 @@ function resetForm({ close = false } = {}) {
   formTitle.textContent = "Nouvelle fiche";
   captureButton.hidden = false;
   aiCaptureButton.hidden = false;
+  showCaptureOrganization();
   captureRevision++;
   cancelEditButton.hidden = true;
   if (close) setFormOpen(false);
@@ -435,11 +439,50 @@ pauseCapture.addEventListener("change", async () => {
 captureButton.addEventListener("click", () => captureForm(false));
 aiCaptureButton.addEventListener("click", () => captureForm(true));
 
+function showCaptureOrganization(draft = {}) {
+  const list = aiOrganization.querySelector(".tag-options");
+  list.replaceChildren();
+  aiOrganizationChoices = [];
+  const add = (entry, kind, text, checked) => {
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = checked;
+    label.append(check, text);
+    list.append(label);
+    aiOrganizationChoices.push({ ...entry, kind, check });
+  };
+  if (draft.collection) {
+    const entry = draft.collection;
+    add(entry, "collection", `${entry.id ? "Collection" : "Créer la collection"} · ${entry.name}`,
+      Boolean(entry.id) && !cardPlacement.value.collectionId);
+  }
+  for (const tag of draft.tags || []) {
+    add(tag, "tag", `${tag.id ? "Tag existant" : "Nouveau tag"} · ${tag.name}`, true);
+  }
+  aiOrganization.hidden = aiOrganizationChoices.length === 0;
+}
+
+function capturePlacement() {
+  const placement = cardPlacement.value;
+  const selected = aiOrganizationChoices.filter(choice => choice.check.checked);
+  const tags = selected.filter(choice => choice.kind === "tag");
+  const collection = selected.find(choice => choice.kind === "collection");
+  const newTagNames = tags.filter(choice => !choice.id).map(choice => choice.name);
+  return {
+    collectionId: placement.collectionId || collection?.id || null,
+    tagIds: [...new Set([...placement.tagIds, ...tags.filter(choice => choice.id).map(choice => choice.id)])],
+    ...(newTagNames.length ? { newTagNames } : {}),
+    ...(!placement.collectionId && collection && !collection.id ? { newCollectionName: collection.name } : {})
+  };
+}
+
 async function captureForm(withAI) {
   if (pauseCapture.checked || captureInProgress) return;
   captureInProgress = true;
   updateCaptureButton();
   const revision = captureRevision;
+  showCaptureOrganization();
   const stillAvailable = () => revision === captureRevision && !form.hidden && !pauseCapture.checked;
   try {
     const aiPrefs = (await chrome.storage.local.get("ai:settings"))["ai:settings"];
@@ -476,6 +519,8 @@ async function captureForm(withAI) {
         for (const [key, input] of Object.entries(fields)) {
           if (input.value === baseline[key] && result.data.structuredData[key]) input.value = result.data.structuredData[key];
         }
+        description.closest("details").open = true;
+        showCaptureOrganization(result.data.structuredData);
         feedback.textContent = "Suggestions prêtes. Vérifie les champs, puis enregistre.";
       } catch (error) {
         if (stillAvailable()) feedback.textContent = `${error.message} Les champs de la page restent disponibles.`;
@@ -514,7 +559,7 @@ form.addEventListener("submit", async event => {
 
   const existingCard = cards.get(editingId);
   const details = {
-    ...cardPlacement.value,
+    ...capturePlacement(),
     ...(capturedPage?.link === link ? {
       ...capturedPage, originalTitle: capturedPage.title, captureMethod: "page"
     } : {}),

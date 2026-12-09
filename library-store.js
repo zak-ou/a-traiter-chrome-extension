@@ -2,6 +2,7 @@ const libraryKey = "library:catalog";
 const collectionIcons = { folder: "▣", book: "▤", code: "⌘", star: "✦", idea: "◇" };
 const cleanName = value => String(value ?? "").trim().replace(/\s+/g, " ");
 const normalizedName = value => cleanName(value).normalize("NFC").toLocaleLowerCase("fr");
+const tagMatchKey = value => normalizedName(value).normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
 const validColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 
 async function readLibrary(entries) {
@@ -155,6 +156,38 @@ function saveTagRecord(state, details, id) {
   };
   state.tags = [...state.tags.filter(item => item.id !== tag.id), tag];
   return tag;
+}
+
+function resolveSuggestedTags(state, tags, names) {
+  if (!Array.isArray(names) || names.length > 8 || names.some(name =>
+    typeof name !== "string" || name.length > 60 || !tagMatchKey(name))) throw new Error("Suggestions de tags invalides.");
+  const ids = names.map(name => {
+    const existing = state.tags.find(tag => tagMatchKey(tag.name) === tagMatchKey(name));
+    return (existing || saveTagRecord(state, { name })).id;
+  });
+  return [...new Set([...(tags || []), ...ids])];
+}
+
+function createOrganizedResource(state, affected, details) {
+  const { newTagNames = [], newCollectionName, ...fields } = details;
+  if (fields.collectionId) requireItem(state.collections, fields.collectionId);
+  for (const id of fields.tagIds || []) requireItem(state.tags, id);
+  if (!fields.collectionId && newCollectionName) {
+    const name = cleanName(newCollectionName);
+    if (typeof newCollectionName !== "string" || !name || name.length > 80) throw new Error("Nom de collection invalide.");
+    let collection = state.collections.find(item => item.parentId === null && normalizedName(item.name) === normalizedName(name));
+    if (!collection) {
+      const date = Date.now();
+      collection = { id: crypto.randomUUID(), name, parentId: null, description: "", color: "#6366f1",
+        icon: "folder", sortOrder: 0, createdAt: date, updatedAt: date };
+      validateCollection(state.collections, collection);
+      state.collections.push(collection);
+    }
+    fields.collectionId = collection.id;
+  }
+  const card = newCard({ ...fields, tagIds: resolveSuggestedTags(state, fields.tagIds, newTagNames) });
+  affected.add(card);
+  return card;
 }
 
 const tagManager = {

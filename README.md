@@ -88,7 +88,7 @@ L’atelier transmet son texte saisi, et le test de connexion transmet une consi
 
 ### Analyser et classer une ressource
 
-Pour préparer une fiche avec l’IA avant de l’enregistrer, ouvre une page Web puis clique sur **+ Nouvelle fiche → Préremplir avec l’IA** dans le popup. La capture remplit le lien et propose le titre, la description et le type à partir des métadonnées. Vérifie les champs, puis clique sur **Enregistrer**. En cas d’indisponibilité de Groq, le formulaire garde les valeurs récupérées sur la page.
+Pour préparer une fiche avec l’IA avant de l’enregistrer, ouvre une page Web puis clique sur **+ Nouvelle fiche → Préremplir avec l’IA** dans le popup. La capture remplit le lien et propose le titre, la description, le type, les tags et une collection à partir des métadonnées. Le bloc **Classement proposé par l’IA** indique les tags réutilisés et les nouveaux tags. Décoche ceux que tu souhaites retirer. Une nouvelle collection doit être cochée pour être créée. Une collection que tu choisis manuellement est prioritaire. Les éléments nouveaux sont créés lors de l’enregistrement et les variantes typographiques des tags sont regroupées. En cas d’indisponibilité de Groq, le formulaire garde les valeurs récupérées sur la page.
 
 1. Dans la bibliothèque, ouvre une fiche puis clique sur **Analyser avec l’IA**. Avec l’autorisation des extraits, tu peux coller un passage à analyser. Une capture individuelle peut aussi conserver les titres et paragraphes visibles d’un article ou de la zone principale.
 2. Vérifie la base indiquée par l’analyse. Avec les seules métadonnées, la fiche reçoit des suggestions de classement et le niveau reste indéterminé. Avec un extrait partiel, le résumé détaillé reste indisponible.
