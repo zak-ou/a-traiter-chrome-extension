@@ -516,9 +516,12 @@ async function captureForm(withAI) {
             title: page.title.slice(0, 300), description: (page.description || page.openGraphDescription || "").slice(0, 900),
             domain: getDomain(page.link).slice(0, 160), language: (page.language || "").slice(0, 32), type: typeInput.value
           }
-        });
+        }).catch(() => undefined);
         if (!stillAvailable() || linkInput.value !== page.link) return;
-        if (!result?.ok) throw new Error(result?.error?.message || "Le service IA est indisponible.");
+        if (typeof result?.ok !== "boolean") {
+          throw new Error("Le service de l’extension n’a pas répondu. Recharge À traiter dans chrome://extensions, puis rouvre le popup.");
+        }
+        if (!result.ok) throw new Error(result.error?.message || "Le service IA a signalé une erreur.");
         for (const [key, input] of Object.entries(fields)) {
           if (input.value === baseline[key] && result.data.structuredData[key]) input.value = result.data.structuredData[key];
         }
