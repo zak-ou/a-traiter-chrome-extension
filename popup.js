@@ -22,12 +22,33 @@ const emptyMessage = document.querySelector(".empty");
 const cardList = document.querySelector(".cards");
 const cards = new Map();
 let popupCaptureDefaults = {};
-document.querySelector("#open-library").addEventListener("click", async () => {
+async function openLibrary() {
+  const url = chrome.runtime.getURL("library.html");
   try {
-    const result = await chrome.runtime.sendMessage({ type: "open-library" });
-    if (!result?.ok) throw new Error();
+    const [context] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
+    if (context?.tabId >= 0) {
+      await chrome.tabs.update(context.tabId, { active: true });
+      if (context.windowId >= 0) {
+        await chrome.windows.update(context.windowId, { focused: true }).catch(() => {});
+      }
+      return;
+    }
+  } catch {
+    // An existing tab can disappear between discovery and activation.
+  }
+  await chrome.tabs.create({ url });
+}
+
+document.querySelector("#open-library").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  feedback.textContent = "";
+  try {
+    await openLibrary();
   } catch {
     feedback.textContent = "Impossible d’ouvrir la bibliothèque. Réessaie.";
+  } finally {
+    button.disabled = false;
   }
 });
 const cardPlacement = placementControls(document.querySelector("#card-placement"));
@@ -41,7 +62,6 @@ let capturedPage = null;
 
 const emptyMessages = {
   pending: "Aucune fiche à traiter.",
-  done: "Aucune fiche traitée.",
   archived: "Aucune fiche archivée."
 };
 
@@ -69,7 +89,7 @@ typeInput.value = "OTHER";
 populateTypes(typeFilter);
 for (const [code, label] of Object.entries(resourceStatuses)) {
   form.elements.namedItem("status").add(new Option(label, code));
-  statusFilter.add(new Option(label, code));
+  if (code !== "COMPLETED") statusFilter.add(new Option(label, code));
 }
 for (const [code, label] of Object.entries(resourcePriorities)) {
   form.elements.namedItem("priority").add(new Option(label, code));
@@ -94,10 +114,10 @@ function setFormOpen(open) {
 }
 
 function showView(view) {
-  activeView = view;
-  if (statusFilter.value && resourceView(statusFilter.value) !== view) statusFilter.value = "";
+  activeView = view === "archived" ? "archived" : "pending";
+  if (statusFilter.value && resourceView(statusFilter.value) !== activeView) statusFilter.value = "";
   for (const button of viewButtons) {
-    button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    button.setAttribute("aria-pressed", String(button.dataset.view === activeView));
   }
   renderCards();
 }

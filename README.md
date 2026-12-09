@@ -16,7 +16,7 @@ Après une modification du code, clique sur **Recharger** dans `chrome://extensi
 1. Ouvre le popup, clique sur **Nouvelle fiche**, saisis « Comprendre les webhooks » et clique sur **Enregistrer**. La fiche apparaît dans **À traiter** avec le type **Autre**.
 2. Pour garder une page, ouvre **Nouvelle fiche** sur cette page, clique sur **Capturer cette page**, puis vérifie le titre et le lien avant d’enregistrer.
 3. Pour garder un extrait, sélectionne du texte sur une page Web. Clique sur **+ À traiter** près du texte ou choisis **Ajouter à « À traiter »** dans le menu clic droit. L’extrait est enregistré directement dans la note d’une nouvelle fiche.
-4. Quand tu as terminé, ouvre la fiche avec **Modifier** pour compléter ta note, enregistre, puis clique sur **Marquer comme traitée**. Tu retrouves la fiche dans **Traité**.
+4. Quand tu as terminé, ouvre la fiche avec **Modifier** pour compléter ta note, enregistre, puis clique sur **Marquer comme traitée**. Tu retrouves la fiche dans la bibliothèque en choisissant le statut **Traité**.
 
 ## Mettre les captures en pause
 
@@ -96,7 +96,7 @@ Les tests automatisés utilisent des réponses simulées et n’exigent aucune c
 
 - **Gestion complète des fiches** : créer, modifier, passer entre les statuts *À traiter* et *Traité*, et supprimer avec boîte de confirmation.
 - **Types de fiches** : `Notion`, `Bug`, `Lien`, `Idée` et `Autre`, avec badges colorés dans la liste.
-- **Recherche et filtres** : recherche instantanée (insensible à la casse et aux accents) sur le titre, la note et le lien, combinée à un filtre par type et aux onglets `À traiter` / `Traité` avec compteurs.
+- **Recherche et filtres** : recherche instantanée (insensible à la casse et aux accents) sur le titre, la note et le lien, combinée à un filtre par type et aux onglets `À traiter` et `Archives` avec compteurs.
 - **Capture de la page active** : bouton *Capturer cette page* dans le formulaire pour remplir automatiquement le titre et l'URL de l'onglet actif (`http://` ou `https://`).
 - **Capture directe du texte sélectionné** (pages `http://*/*` et `https://*/*`) :
   - **Bouton flottant `+ À traiter`** qui apparaît près de la sélection sur la page pour enregistrer en un clic.
@@ -136,7 +136,7 @@ Le catalogue versionné `library:catalog` conserve les collections et les tags a
 ### Vérifier une mise à jour
 
 1. Depuis une version précédente, crée une fiche avec un titre, une note et un lien, puis marque-la comme traitée.
-2. Recharge l’extension depuis `chrome://extensions`, en gardant la même installation. Ouvre **Traité** et vérifie que la fiche et son lien sont toujours présents.
+2. Recharge l’extension depuis `chrome://extensions`, en gardant la même installation. Dans la bibliothèque, sélectionne le statut **Traité** et vérifie que la fiche et son lien sont toujours présents.
 3. Modifie sa note, remets-la dans **À traiter**, ferme le popup et rouvre-le. Vérifie que la nouvelle note persiste.
 4. Actualise une page HTTPS et vérifie que la capture par le popup et la capture de texte créent toujours de nouvelles fiches. Active ensuite la pause et vérifie que les captures sont suspendues.
 5. Sur une page comportant plusieurs liens, ouvre **Capturer les ressources de cette page**. Modifie le titre d’une ligne, sélectionne deux liens, puis enregistre. Seules ces deux fiches doivent apparaître.
