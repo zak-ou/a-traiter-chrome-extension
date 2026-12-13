@@ -9,12 +9,12 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "library.html"), "utf8");
 const init = `<base href="${pathToFileURL(root).href}/"><script>
 const db={"library:catalog":{collections:[{id:"a",name:"Spring",parentId:null}],tags:[]},
-"card:b":{id:"b",title:"Spring Boot",note:"private",link:"https://example.com"}};
+"card:b":{id:"b",title:"Spring Boot",summary:"Framework Java",note:"private",link:"https://example.com"}};
 chrome.storage={local:{get:async()=>structuredClone(db),set:async data=>Object.assign(db,structuredClone(data))},onChanged:{addListener(){}}};
 let turn=0;
-chrome.runtime={sendMessage:async request=>{
+chrome.runtime={onMessage:{addListener(){},removeListener(){}},sendMessage:async request=>{
  if(request.type==="AI_GET_SETTINGS")return {ok:true,data:{settings:{enabled:true,model:"test"},hasPermission:true,hasKey:true}};
- const decisions=[{name:"create_collection",args:{name:"AWS"}},{answer:"Plan prêt."}];
+ const decisions=[{name:"create_collection",args:{name:"AWS"}},{answer:"Plan prêt."},{name:"retrieve_knowledge",args:{}},{answer:"Framework Java",sourceIds:["b"]}];
  return {ok:true,data:{decision:decisions[turn++]}};
 }};
 window.onerror=message=>document.title="ERROR "+message;
@@ -32,6 +32,12 @@ window.addEventListener("load",async()=>{
   await find("Tout sélectionner").onclick();
   await find("Exécuter les actions cochées").onclick();
   await until(()=>db["library:catalog"].collections.some(c=>c.name==="AWS"));
+  await until(()=>document.getElementById("agent-stop").hidden);
+  selectedResources.add("b");
+  await document.getElementById("bulk-ask").onclick();
+  document.getElementById("agent-input").value="Résume cette fiche";
+  document.getElementById("agent-form").dispatchEvent(new Event("submit",{cancelable:true}));
+  await until(()=>document.querySelector('#agent-thread a[href="https://example.com"]'));
   if(!document.title.startsWith("ERROR"))document.title="AGENT_PASS";
  }catch(e){document.title+=" "+e.message}finally{clearInterval(ticker)}
 });

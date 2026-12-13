@@ -14,6 +14,7 @@ const agentPublic = (card) => eligibleAutomaticCapture(card) && card.captureSour
 const agentRequire = (items, id) => requireItem(items, id);
 
 async function agentRead(name, args, context) {
+  if (name === "retrieve_knowledge") return retrieveKnowledge(args, context);
   const state = await readLibrary();
   const resources = state.resources.filter(agentPublic);
   const searchable = { ...state, resources: resources.map(({ note, extractedContent, ...card }) => card) };

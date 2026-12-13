@@ -46,17 +46,20 @@ function fixture() {
     ...["snapshot", "detection", "optimizers", "planner", "validator", "history", "executor"].map(
       (x) => "organizer/" + x,
     ),
+    "ai-assistant/conversations",
+    "ai-assistant/knowledge",
     ...["registry", "tools", "approval", "agent"].map((x) => "ai-agent/" + x),
   ])
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file + ".js"), "utf8"), ctx);
   const signal = new AbortController().signal;
   const conversation = { id: "test", messages: [], references: [] };
   const calls = [];
-  const run = (message, decisions) =>
+  const run = (message, decisions, options = {}) =>
     ctx.runAgent({
       message,
       conversation,
       signal,
+      ...options,
       callAI: async (type, fields) => {
         calls.push(JSON.parse(fields.prompt));
         return { decision: structuredClone(decisions.shift()) };
@@ -170,4 +173,138 @@ test("links are aliased in context and cancellation interrupts a turn", async ()
     f.ctx.runAgent({ message: "Test", conversation: f.conversation, signal: ac.signal }),
     /abort/i,
   );
+});
+
+test("retrieves by title, tag, branch and concept without notes or private pages", async () => {
+  const f = fixture();
+  Object.assign(f.local["card:a"], {
+    collectionId: "backend",
+    tagIds: ["tag"],
+    keyConcepts: ["serverless"],
+    summary: "Functions triggered by events.",
+    extractedContent: "Private excerpt 123",
+  });
+  f.local["card:b"] = {
+    id: "b",
+    title: "AWS Secret",
+    link: "https://example.com/private",
+    privatePage: true,
+    note: "SECRET",
+    createdAt: 100,
+  };
+  f.local["card:c"] = {
+    id: "c",
+    title: "Terraform",
+    link: "https://example.com/c",
+    description: "Infrastructure as code",
+    collectionId: "backend",
+    createdAt: 200,
+  };
+  for (const args of [
+    { query: "Lambda" },
+    { query: "AWS" },
+    { query: "serverless" },
+    { collectionId: "backend" },
+  ]) {
+    const steps = args.collectionId ? [call("list_collections", {})] : [];
+    const r = await f.run("Documente la recherche", [
+      ...steps,
+      call("retrieve_knowledge", args),
+      { answer: "Source consultée", sourceIds: ["a"] },
+    ]);
+    assert.equal(r.citations[0].id, "a");
+    assert.equal(r.citations[0].basis, "RÉSUMÉ ENREGISTRÉ");
+  }
+  assert.doesNotMatch(JSON.stringify(f.calls), /SECRET_NOTE|Private excerpt 123|AWS Secret/);
+  const none = await f.run("Sujet absent", [call("retrieve_knowledge", { query: "zzzzzzzz" }), answer]);
+  assert.equal(none.results[0].data.total, 0);
+});
+test("selected links, prior order, valid sources and invented source rejection", async () => {
+  const f = fixture();
+  f.local["card:a"].summary = "AWS functions";
+  f.local["card:c"] = {
+    id: "c",
+    title: "AWS EC2",
+    link: "https://example.com/c",
+    summary: "Virtual machines",
+    createdAt: 300,
+  };
+  await f.run("Find AWS", [call("search_resources", { query: "AWS" }), answer]);
+  const prior = [...f.conversation.context.resources];
+  const comparison = await f.run("Compare les deux", [
+    call("retrieve_knowledge", {}),
+    {
+      answer: "Fonctions ou machines virtuelles",
+      sourceIds: ["a", "c"],
+    },
+  ]);
+  assert.equal(comparison.citations.length, 2);
+  assert.deepEqual(
+    Array.from(comparison.results[0].data.resources, (x) => x.id),
+    prior,
+  );
+  const selected = await f.run(
+    "Résume celui-ci",
+    [call("retrieve_knowledge", {}), { answer: "Fonctions", sourceIds: ["a"] }],
+    { selection: ["a"] },
+  );
+  assert.equal(selected.results[0].data.total, 1);
+  await assert.rejects(
+    f.run("Cite ceci", [call("retrieve_knowledge", {}), { answer: "Fausse source", sourceIds: ["missing"] }]),
+    /absente/,
+  );
+  assert.equal(f.local["agent:conversations"][0].messages.at(-1).sources[0].id, "a");
+});
+test("conversation history migrates, filters, paginates, renames and survives corrupt rows", async () => {
+  const f = fixture();
+  f.local["agent:conversations"] = [
+    null,
+    { id: "old", date: 100, messages: [{ role: "user", text: "Docker" }] },
+    ...Array.from({ length: 15 }, (_, i) => ({
+      id: String(i),
+      messages: [{ role: "user", text: "Archive " + i }],
+    })),
+  ];
+  const items = await f.ctx.agentMemory();
+  assert.equal(items[0].title, "Docker");
+  assert.equal(f.ctx.assistantHistoryPage(items, "archive", 1).items.length, 7);
+  items[0].title = "Conteneurs";
+  await f.ctx.storeAgentConversation(items[0]);
+  assert.equal((await f.ctx.agentMemory())[0].title, "Conteneurs");
+  assert.equal(f.ctx.assistantHistoryPage(await f.ctx.agentMemory(), "docker", 0).items.length, 1);
+  f.local["assistant:preferences"] = {
+    enabled: true,
+    detail: "detailed",
+    language: "en",
+    recommendations: false,
+  };
+  assert.equal((await f.ctx.assistantPreferences()).detail, "detailed");
+  assert.equal((await f.ctx.assistantPreferences()).recommendations, false);
+  delete f.local["assistant:preferences"];
+  assert.equal((await f.ctx.assistantPreferences()).enabled, false);
+});
+test("large library and long conversation keep knowledge and prompts bounded", async (t) => {
+  const f = fixture();
+  for (let i = 0; i < 1000; i++)
+    f.local["card:bulk" + i] = {
+      id: "bulk" + i,
+      title: "Docker " + i,
+      link: "https://example.com/" + i,
+      summary: "Container ".repeat(120),
+      createdAt: i,
+    };
+  f.conversation.messages = Array.from({ length: 28 }, () => ({ role: "user", text: "A".repeat(600) }));
+  const start = performance.now();
+  const result = await f.run("Synthétise Docker", [
+    call("retrieve_knowledge", { query: "Docker" }),
+    {
+      answer: "Conteneurs",
+      sourceIds: ["bulk999"],
+    },
+  ]);
+  t.diagnostic("1 001 fiches · " + Math.round(performance.now() - start) + " ms avec modèle simulé");
+  assert.equal(result.results[0].data.total, 1000);
+  assert.equal(result.results[0].data.resources.length, 5);
+  assert.ok(f.calls.every((p) => JSON.stringify(p).length <= 8000));
+  assert.equal(f.conversation.messages.length, 30);
 });

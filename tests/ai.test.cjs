@@ -31,7 +31,7 @@ function fixture(fetcher, previous = {}) {
     remove: async names => { for (const name of [].concat(names)) delete state[name]; }
   });
   const context = vm.createContext({
-    AbortController, setTimeout, clearTimeout, URL, TextEncoder, crypto: { subtle: webcrypto.subtle, randomUUID },
+    AbortController, setTimeout, clearTimeout, URL, TextEncoder, TextDecoder, crypto: { subtle: webcrypto.subtle, randomUUID },
     console: { error: (...args) => logs.push(args), log: (...args) => logs.push(args) },
     fetch: async (url, options) => {
       calls.push({ url, options });
@@ -52,7 +52,7 @@ function fixture(fetcher, previous = {}) {
     }
   });
   for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "search-engine.js",
-    "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js", "ai/analysis.js", "ai-agent/registry.js"]) {
+    "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js", "ai/analysis.js", "ai-agent/registry.js", "ai-assistant/stream.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", file), "utf8"), context);
   }
   vm.runInContext("Object.assign(aiKeyVault, vault)", context);
@@ -404,4 +404,21 @@ test("agent JSON fallback is validated and unauthorized sender is blocked", asyn
   await assert.rejects(f.request("AI_AGENT_TURN",{prompt:"Delete"}),{code:"SCHEMA_VALIDATION_FAILED"});
   await assert.rejects(f.send("AI_AGENT_TURN",{prompt:"Read",requestId:"safe-test-id-1234"},
     {...dashboard,url:"https://example.com"}),{code:"PERMISSION_DENIED"});
+});
+
+test("streamed agent reply uses the same service queue and validated decision", async () => {
+  const f = fixture((url, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(body.stream, true);
+    assert.ok(body.tools.some(tool=>tool.function.name==="retrieve_knowledge"));
+    const frames = [
+      {choices:[{delta:{content:'{"answer":"ok","sourceIds":[]}'},finish_reason:null}]},
+      {choices:[{delta:{},finish_reason:"stop"}]}
+    ];
+    return new Response(frames.map(frame=>"data: "+JSON.stringify(frame)+"\n\n").join("")+"data: [DONE]\n\n");
+  });
+  await f.start();
+  const result = await f.request("AI_AGENT_TURN",{prompt:"Bonjour",stream:true});
+  assert.equal(result.decision.answer,"ok");
+  assert.equal(result.decision.sourceIds.length,0);
 });

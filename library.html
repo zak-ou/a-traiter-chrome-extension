@@ -31,6 +31,8 @@
   <script src="ai-agent/registry.js" defer></script>
   <script src="ai-agent/tools.js" defer></script>
   <script src="ai-agent/approval.js" defer></script>
+  <script src="ai-assistant/conversations.js" defer></script>
+  <script src="ai-assistant/knowledge.js" defer></script>
   <script src="ai-agent/agent.js" defer></script>
   <script src="ai-agent/dashboard.js" defer></script>
 </head>
@@ -152,6 +154,7 @@
       <div class="selection-bar">
         <label class="check"><input type="checkbox" id="all-resources"> Tous les résultats filtrés</label>
         <button id="bulk-edit" type="button" disabled>Actions groupées</button>
+        <button id="bulk-ask" type="button" disabled>Interroger l’assistant</button>
         <button id="bulk-analyze" type="button" disabled>Analyser avec l’IA</button>
       </div>
       <div id="analysis-batch" hidden>
@@ -210,12 +213,30 @@
     </header>
     <p id="agent-connection"></p>
     <p>Les messages et extraits de résultats nécessaires sont envoyés à Groq. L’historique est local.</p>
+    <div class="assistant-workspace"><aside class="assistant-sidebar" aria-label="Conversations">
     <div class="agent-bar">
+      <label>Rechercher<input id="agent-search" type="search"></label>
       <label>Historique <select id="agent-history"></select></label>
+      <button id="agent-prev">Précédent</button><button id="agent-next">Suivant</button>
       <button id="agent-new">Nouvelle conversation</button>
+      <button id="agent-rename">Renommer</button><button id="agent-ai-settings">Paramètres IA</button>
       <button id="agent-delete">Supprimer la conversation</button>
     </div>
+    <details id="assistant-preferences">
+      <summary>Préférences personnelles</summary>
+      <div class="agent-bar">
+        <label><input id="assistant-memory" type="checkbox"> Mémoriser mes préférences</label>
+        <label>Langue<select id="assistant-language"><option value="fr">Français</option><option value="en">English</option></select></label>
+        <label>Détail<select id="assistant-detail"><option value="short">Court</option><option value="standard">Standard</option><option value="detailed">Détaillé</option></select></label>
+        <label>Format<select id="assistant-format"><option value="structured">Structuré</option><option value="paragraphs">Paragraphes</option></select></label>
+        <label><input id="assistant-recommendations" type="checkbox"> Suggestions contextuelles</label>
+        <button id="assistant-save">Enregistrer</button><button id="assistant-clear">Effacer les préférences</button>
+      </div>
+    </details>
+    </aside><div class="assistant-chat">
+    <div id="agent-selection" class="agent-bar"></div>
     <div id="agent-thread"></div>
+    <p id="agent-preview" hidden></p>
     <p id="agent-status" role="status"></p>
     <form id="agent-form">
       <label for="agent-input">Ta demande</label>
@@ -226,6 +247,7 @@
         <label>Tours maximum <input id="agent-turns" type="number" min="1" max="8" value="8" required></label>
       </div>
     </form>
+    </div></div>
   </dialog>
 </body>
 </html>

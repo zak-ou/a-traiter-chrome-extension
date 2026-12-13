@@ -300,6 +300,7 @@ function updateSelection() {
   select.checked = Boolean(count) && count === visibleResources.length;
   select.indeterminate = count > 0 && count < visibleResources.length;
   byId("bulk-edit").disabled = count === 0;
+  byId("bulk-ask").disabled = count === 0;
   byId("bulk-analyze").disabled = count === 0 || Boolean(analysisBatch);
   byId("bulk-edit").textContent = count ? `Actions groupées (${count})` : "Actions groupées";
 }
