@@ -259,7 +259,9 @@ function renderSettings() {
   const storage = element("p");
   storage.textContent = `${libraryState.resources.length} ressources · ${libraryState.collections.length} collections · ${libraryState.tags.length} tags`;
   chrome.storage.local.getBytesInUse?.(null).then(bytes => {
+    const quota=chrome.storage.local.QUOTA_BYTES;
     storage.append(` · ${new Intl.NumberFormat("fr", { maximumFractionDigits: 1 }).format(bytes / 1024)} Kio`);
+    if(quota && bytes>=quota*0.85) storage.append(" · Espace bientôt plein. Exporte une sauvegarde.");
   }).catch(console.error);
   const aiSettingsLink = element("a", "Accéder aux réglages IA");
   aiSettingsLink.href = "#ai-settings";
@@ -277,7 +279,14 @@ function renderSettings() {
     element("h3", "Capture"),
     selector("Type par défaut", "captureType", [["", "Automatique"], ...Object.entries(resourceTypes).map(([id, [label]]) => [id, label])]),
     selector("Statut par défaut", "captureStatus", Object.entries(resourceStatuses)),
-    field("Collection par défaut", collection), element("h3", "Stockage local"), storage);
+    field("Collection par défaut", collection), element("h3", "Stockage local"), storage,
+    element("p","L’export contient les notes et les liens. Garde le fichier dans un emplacement privé."),
+    button("Exporter la bibliothèque (JSON)",()=>runDashboardAction(downloadLibraryBackup)),
+    button("Importer une sauvegarde",openBackupImport),
+    button("Nettoyer les analyses orphelines",()=>runDashboardAction(async()=>{
+      const count=await removeOrphanedAnalysisCache();
+      byId("library-message").textContent=count+" analyses sans fiche supprimées du cache.";
+    })));
 }
 
 function renderSavedViews() {

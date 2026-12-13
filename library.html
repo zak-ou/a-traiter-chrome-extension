@@ -9,6 +9,8 @@
   <script src="card-storage.js" defer></script>
   <script src="resource-manager.js" defer></script>
   <script src="library-store.js" defer></script>
+  <script src="library-backup.js" defer></script>
+  <script src="backup-dashboard.js" defer></script>
   <script src="library-controls.js" defer></script>
   <script src="preferences.js" defer></script>
   <script src="search-engine.js" defer></script>
@@ -87,7 +89,7 @@
           <label class="check"><input id="ai-remember" type="checkbox"> Conserver la clé après redémarrage</label>
           <p class="ai-hint">Par défaut, la clé est conservée pendant la session Chrome. L’option de conservation enregistre la clé dans ce profil. Une personne ou un logiciel ayant accès au profil pourrait la récupérer.</p>
           <label class="check"><input id="ai-allow-content" type="checkbox"> Autoriser les extraits dans les analyses demandées</label>
-          <label class="check"><input id="ai-auto-analyze" type="checkbox"> Proposer une analyse IA après capture (métadonnées uniquement)</label>
+          <label class="check"><input id="ai-auto-analyze" type="checkbox"> Lancer une analyse Groq après une capture éligible (extrait de la page active seulement si autorisé)</label>
           <div class="form-actions">
             <button type="submit" class="btn-primary">Enregistrer les réglages</button>
             <button type="button" id="ai-refresh-models">Actualiser les modèles</button>

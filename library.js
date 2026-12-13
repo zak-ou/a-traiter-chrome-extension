@@ -68,6 +68,7 @@ function openDialog(title, fields, submit, action = "Enregistrer") {
   byId("dialog-fields").replaceChildren(...fields);
   byId("dialog-error").textContent = "";
   byId("dialog-submit").textContent = action;
+  byId("dialog-submit").disabled = false;
   saveDialog = submit;
   libraryDialog.showModal();
 }
@@ -395,14 +396,15 @@ function renderResource(card, table = false) {
     const head = element("div");
     head.className = "resource-row";
     head.append(check);
-    if (isWebLink(card.favicon)) {
+    const favicon = resourceFavicon(card);
+    if (favicon) {
       const icon = element("img");
       icon.alt = "";
       icon.className = "resource-favicon";
       icon.referrerPolicy = "no-referrer";
       icon.loading = "lazy";
       icon.addEventListener("error", () => icon.remove(), { once: true });
-      icon.src = card.favicon;
+      icon.src = favicon;
       head.append(icon);
     }
     head.append(title, actions);
@@ -561,6 +563,7 @@ byId("all-resources").addEventListener("change", event => {
   }
   renderResources();
 });
+let libraryRefreshTimer;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes[savedViewsKey]) {
@@ -575,7 +578,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (previous.sortDirection !== dashboardPreferences.sortDirection) byId("sort-direction").value = dashboardPreferences.sortDirection;
     renderResources();
   }
-  if (Object.keys(changes).some(key => key === libraryKey || key.startsWith(cardKeyPrefix))) refreshLibrary();
+  if (Object.keys(changes).some(key => key === libraryKey || key.startsWith(cardKeyPrefix))) {
+    clearTimeout(libraryRefreshTimer);
+    libraryRefreshTimer = setTimeout(refreshLibrary, 60);
+  }
 });
 for (const [field, label] of Object.entries(searchSorts)) byId("sort-field").add(new Option(label, field));
 for (const [id, key] of [["sort-field", "sortField"], ["sort-direction", "sortDirection"], ["layout-mode", "layout"]]) {
