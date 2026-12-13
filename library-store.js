@@ -229,7 +229,15 @@ const tagManager = {
 };
 
 function changeResources(ids, changes) {
-  return mutateLibrary((state, affected) => stageResources(state, affected, ids, changes));
+  return mutateLibrary((state, affected) => {
+    stageResources(state, affected, ids, changes);
+    const fields = [];
+    if (Object.hasOwn(changes, "collectionId")) fields.push("collectionId");
+    if (changes.addTags || changes.removeTags) fields.push("tagIds");
+    for (const card of affected) {
+      card.manuallyEditedFields = [...new Set([...(card.manuallyEditedFields || []), ...fields])];
+    }
+  });
 }
 
 function libraryResources(state, { collectionId, includeDescendants, tagIds = [], tagMode = "AND", withoutTags } = {}) {

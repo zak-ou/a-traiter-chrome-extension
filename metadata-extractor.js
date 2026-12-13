@@ -8,6 +8,7 @@ function extractPageData(includeLinks, includeExcerpt = false) {
     openGraphTitle: meta('meta[property="og:title"]'),
     openGraphDescription: meta('meta[property="og:description"]'),
     openGraphImage: meta('meta[property="og:image"]'),
+    siteName: meta('meta[property="og:site_name"]'),
     language: document.documentElement.lang,
     note: window.getSelection()?.toString().trim() || ""
   };
@@ -44,6 +45,8 @@ function extractPageData(includeLinks, includeExcerpt = false) {
 function suggestType(link) {
   if (!isWebLink(link)) return "OTHER";
   const { hostname, pathname } = new URL(link);
+  if (hostname === "docs.google.com" && pathname.startsWith("/document/")) return "GOOGLE_DOC";
+  if (hostname === "docs.google.com" && pathname.startsWith("/spreadsheets/")) return "GOOGLE_SHEET";
   if (/\.pdf$/i.test(pathname)) return "PDF";
   if (/(^|\.)youtube\.com$|^youtu\.be$|(^|\.)vimeo\.com$/.test(hostname)) return "VIDEO";
   if (hostname === "github.com" && /^\/[^/]+\/[^/]+/.test(pathname)) return "GITHUB_REPOSITORY";

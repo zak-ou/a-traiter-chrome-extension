@@ -127,6 +127,7 @@ async function prepareResourceAnalysis(job, settings) {
   const state = await readLibrary();
   const card = state.resources.find(item => item.id === job.resourceId);
   if (!card) throw new AIError("INVALID_REQUEST");
+  if (job.automatic && !eligibleAutomaticCapture(card)) throw new AIError("INVALID_REQUEST");
   const metadata = analysisMetadata(card);
   const source = !job.automatic && settings.allowPageContent ? (job.excerpt?.trim() || card.extractedContent || "") : "";
   const text = cleanAnalysisText(source, 3600);
@@ -142,7 +143,7 @@ async function prepareResourceAnalysis(job, settings) {
   })), words, 3);
   const input = {
     resource: metadata, extractedContent: { basis, text }, responseLanguage: settings.responseLanguage,
-    libraryContext: { collections, tags: tags.map(item => item.label), related }
+    libraryContext: job.automatic && card.captureSource ? { collections, tags: [], related: [] } : { collections, tags: tags.map(item => item.label), related }
   };
   return { input, basis, collections, sourceFingerprint: await analysisHash([metadata, card.extractedContent || ""]),
     fingerprint: await analysisHash([metadata, basis, text, settings.responseLanguage, job.model, analysisPromptVersion]) };
@@ -239,6 +240,7 @@ async function executeResourceAnalysis(job, settings, provider, attempt, signal,
   signal.throwIfAborted();
   const classification = classifyAnalysis(analysis, await readLibrary());
   signal.throwIfAborted();
+  if (job.automatic) await applyAutomaticLinkAnalysis(job, context, analysis, classification, signal);
   await writeAnalysisRun(job, "COMPLETED", { result: {
     id: crypto.randomUUID(), analyzedAt: Date.now(), provider: settings.provider, model: job.model,
     promptVersion: analysisPromptVersion, contentFingerprint: context.fingerprint, sourceFingerprint: context.sourceFingerprint,
@@ -260,22 +262,48 @@ function eligibleAutomaticCapture(card) {
 }
 
 function queueCapturedAnalyses(changes) {
-  const methods = new Set(["page", "page_links", "tabs", "import", "selection"]);
+  const methods = new Set(["link", "page", "page_links", "tabs", "import", "selection"]);
   const ids = Object.entries(changes).filter(([key, item]) => key.startsWith(cardKeyPrefix) && !item.oldValue &&
     methods.has(item.newValue?.captureMethod) && eligibleAutomaticCapture(item.newValue)).map(([, item]) => item.newValue.id);
   if (!ids.length) return;
   captureAnalysisQueue = captureAnalysisQueue.then(async () => {
     const settings = await readAISettings();
-    if (!settings.enabled || !settings.autoAnalyze || !settings.model) return;
+    if (!settings.enabled || !settings.model) return;
     await initializeAI();
     for (const resourceId of ids) {
       const current = await readAISettings();
-      if (!current.enabled || !current.autoAnalyze) break;
+      if (!current.enabled) break;
+      const card = await resourceManager.get(resourceId);
+      if (!card || (!card.captureSource && !current.autoAnalyze)) continue;
       try {
         await queueAIRequest("analysis", { resourceId, requestId: crypto.randomUUID() }, "capture");
       } catch { /* Captures are already saved. Their analysis state is independent. */ }
     }
   }).catch(() => {});
+}
+
+async function applyAutomaticLinkAnalysis(job, context, analysis, classification, signal) {
+  await mutateLibrary(async (state, affected) => {
+    const card = requireItem(state.resources, job.resourceId);
+    if (!card.captureSource || !eligibleAutomaticCapture(card)) return;
+    if (context.sourceFingerprint !== await analysisHash([analysisMetadata(card), card.extractedContent || ""])) return;
+    signal.throwIfAborted();
+    const protectedFields = new Set(card.manuallyEditedFields || []);
+    const values = {
+      title: analysis.suggestedTitle, improvedTitle: analysis.suggestedTitle, description: analysis.description,
+      summary: analysis.summary, type: analysis.resourceType, language: analysis.language,
+      difficulty: analysis.difficulty, keyConcepts: analysis.keyConcepts.map(c => c.name),
+      mainSubject: analysis.mainSubject, technologies: analysis.technologies
+    };
+    for (const [field, value] of Object.entries(values)) if (!protectedFields.has(field) && value) card[field] = value;
+    if (!protectedFields.has("tagIds")) card.tagIds = resolveSuggestedTags(state, card.tagIds, analysis.tags.slice(0,8));
+    const suggested = analysis.suggestedCollection.existingCollectionId;
+    if (!protectedFields.has("collectionId") && !card.collectionId && state.collections.some(c => c.id === suggested))
+      card.collectionId = suggested;
+    card.aiAnalysisStatus = analysis.analysisBasis === "METADATA_ONLY" ? "PARTIAL" : "COMPLETED";
+    context.sourceFingerprint = await analysisHash([analysisMetadata(card), card.extractedContent || ""]);
+    affected.add(card);
+  });
 }
 
 const analysisFields = ["improvedTitle", "description", "summary", "type", "language", "difficulty",

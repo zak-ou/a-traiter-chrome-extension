@@ -1,6 +1,7 @@
 const resourceTypes = {
   ARTICLE: ["Article", "▤"], DOCUMENTATION: ["Documentation", "▥"],
   VIDEO: ["Vidéo", "▶"], COURSE: ["Cours", "◇"], BOOK: ["Livre", "▣"],
+  GOOGLE_DOC: ["Google Docs", "▤"], GOOGLE_SHEET: ["Google Sheets", "▦"],
   PDF: ["PDF", "▧"], GITHUB_REPOSITORY: ["Dépôt GitHub", "⌘"],
   TOOL: ["Outil", "⚙"], WEBSITE: ["Site web", "◎"],
   CERTIFICATION: ["Certification", "✦"], TUTORIAL: ["Tutoriel", "▷"],
@@ -94,7 +95,8 @@ const resourceManager = {
       if (Object.hasOwn(details, "collectionId") || Object.hasOwn(details, "tagIds")) {
         await validateResourcePlacement(details);
       }
-      return writeCard({ ...current, ...details, id, createdAt: current.createdAt });
+      return writeCard({ ...current, ...details, id, createdAt: current.createdAt,
+        manuallyEditedFields: [...new Set([...(current.manuallyEditedFields || []), ...Object.keys(details)])] });
     });
   },
   remove(id) {

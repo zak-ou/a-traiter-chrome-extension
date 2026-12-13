@@ -5,7 +5,9 @@ const resourceSchemaVersion = 2;
 
 function readResource(card) {
   // Unversioned cards already have the required identity and capture fields.
-  if (card.schemaVersion >= resourceSchemaVersion) return card;
+  const web = isWebLink(card.link);
+  const linkFields = web ? {kind:"LINK", manuallyEditedFields:card.manuallyEditedFields || ["title","description","summary","type","collectionId","tagIds","language","difficulty"]} : {};
+  if (card.schemaVersion >= resourceSchemaVersion) return web ? {...card, ...linkFields} : card;
 
   return {
     originalTitle: card.title,
@@ -25,6 +27,7 @@ function readResource(card) {
     ...card,
     domain: getDomain(card.link),
     status: { pending: "INBOX", done: "COMPLETED" }[card.status] || card.status || "INBOX",
+    ...linkFields,
     schemaVersion: resourceSchemaVersion
   };
 }

@@ -2,11 +2,15 @@ importScripts("card-storage.js", "resource-manager.js", "library-store.js", "pre
 importScripts("ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js");
 importScripts("search-engine.js", "ai/analysis.js");
 
+importScripts("metadata-extractor.js", "link-capture.js");
+
+const linkMenuId = "save-link";
+const pageMenuId = "save-page";
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
 
 function updateSelectionMenu(paused) {
-  chrome.contextMenus.update(selectionMenuId, { visible: !paused }, () => {
+  for (const id of [selectionMenuId, linkMenuId, pageMenuId]) chrome.contextMenus.update(id, { visible: !paused }, () => {
     if (chrome.runtime.lastError) {
       console.error("Impossible de mettre à jour le menu de capture.", chrome.runtime.lastError.message);
     }
@@ -39,25 +43,15 @@ async function updateBadge() {
 }
 
 async function saveSelectionCard({ title, note, link }) {
-  const settings = await chrome.storage.local.get(capturePausedKey);
-  if (settings[capturePausedKey] === true) return false;
-
-  const cleanNote = typeof note === "string" ? note.trim() : "";
-  const cleanLink = typeof link === "string" ? link.trim() : "";
-  if (!cleanNote || !isWebLink(cleanLink)) return false;
-
-  const cleanTitle = typeof title === "string" ? title.trim() : "";
-  await resourceManager.create({
-    ...await captureDefaults(),
-    title: cleanTitle || cleanLink,
-    note: cleanNote,
-    link: cleanLink,
-    captureMethod: "selection"
-  });
+  await captureLink({url:link, source:"SELECTION", pageMetadata:{title}, note});
   return true;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({id: linkMenuId, title: "Enregistrer le lien dans À traiter", contexts: ["link"],
+    targetUrlPatterns: ["http://*/*", "https://*/*"], visible: false});
+  chrome.contextMenus.create({id: pageMenuId, title: "Enregistrer cette page dans À traiter", contexts: ["page"],
+    documentUrlPatterns: ["http://*/*", "https://*/*"], visible: false});
   chrome.contextMenus.create({
     id: selectionMenuId,
     title: "Ajouter à « À traiter »",
@@ -104,6 +98,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if ([linkMenuId, pageMenuId].includes(info.menuItemId)) {
+    const isLink = info.menuItemId === linkMenuId;
+    try {
+      await captureLink({url:isLink ? info.linkUrl : info.pageUrl, source:isLink ? "SELECTED_LINK" : "ACTIVE_TAB",
+        pageMetadata:isLink ? {} : {title:tab?.title, favicon:tab?.favIconUrl}});
+    } catch (error) { console.error(error.message); }
+    return;
+  }
   if (info.menuItemId !== selectionMenuId) return;
 
   try {
@@ -121,6 +123,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (typeof message?.type === "string" && message.type.startsWith("AI_")) {
     runAIMessage(message, sender).then(data => sendResponse({ ok: true, data }),
       error => sendResponse({ ok: false, error: publicAIError(error) }));
+    return true;
+  }
+  if (message?.type === "CAPTURE_LINKS" && ["popup.html", "library.html"].some(page => sender.url === chrome.runtime.getURL(page))) {
+    if (!Array.isArray(message.links) || message.links.length > 200) {
+      sendResponse({ok:false, error:"200 liens maximum par lot."});
+      return;
+    }
+    (async () => {
+      const items = [];
+      for (const link of message.links) {
+        try { items.push(await captureLink(link)); } catch(error) { items.push({error:error.message}); }
+      }
+      sendResponse({ok:true, items});
+    })();
     return true;
   }
   if (message?.type !== "save-selection") return;
