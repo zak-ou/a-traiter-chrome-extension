@@ -161,3 +161,9 @@ Consulte le [rapport de phase 7](PHASE-7.md) pour les choix techniques, les test
 Ouvre **Bibliothèque → Assistant IA** après avoir configuré Groq. L’assistant cherche dans les liens, consulte les analyses enregistrées et propose des changements de classement. Choisis les lignes à appliquer dans la carte de confirmation. L’historique conversationnel se gère depuis le même dialogue.
 
 Le [rapport de phase 8](PHASE-8.md) décrit les outils, les permissions et la recette Chrome. Exécute `node --test tests/*.test.cjs` pour la suite automatisée et `node tests/agent-browser.cjs` pour le parcours Chrome simulé.
+
+## Phase 9 — Espace de connaissances
+
+Coche des liens dans la bibliothèque puis choisis **Interroger l’assistant** pour les comparer ou les résumer. Tu peux aussi rechercher un sujet dans le dialogue et revenir sur les résultats précédents. Les synthèses documentées affichent des liens sources résolus depuis la bibliothèque.
+
+La barre latérale permet de retrouver et de renommer les conversations. Les préférences personnelles et les suggestions locales se règlent séparément de l’historique. Le [rapport de phase 9](PHASE-9.md) détaille les sources, le streaming, les limites et la recette Chrome.
