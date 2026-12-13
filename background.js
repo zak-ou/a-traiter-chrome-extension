@@ -2,7 +2,7 @@ importScripts("card-storage.js", "resource-manager.js", "library-store.js", "pre
 importScripts("ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js");
 importScripts("search-engine.js", "ai/analysis.js");
 
-importScripts("ai-agent/registry.js");
+importScripts("ai-agent/registry.js", "ai-assistant/stream.js");
 importScripts("metadata-extractor.js", "link-capture.js");
 
 const linkMenuId = "save-link";

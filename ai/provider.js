@@ -89,7 +89,7 @@ class GroqProvider extends AIProvider {
     this.#key = key;
   }
 
-  async #request(path, signal, body) {
+  async #request(path, signal, body, onText) {
     let response;
     try {
       response = await fetch(groqBase + path, {
@@ -102,6 +102,7 @@ class GroqProvider extends AIProvider {
       if (signal.aborted) throw signal.reason;
       throw new AIError("NETWORK_ERROR", { retryable: true });
     }
+    if (response.ok && onText) return readGroqCompletionStream(response.body,signal,onText);
     let payload;
     try { payload = await response.json(); } catch {
       if (signal.aborted) throw signal.reason;
@@ -149,7 +150,8 @@ class GroqProvider extends AIProvider {
     } else if (request.schema && capabilities.structured === "json") {
       body.response_format = { type: "json_object" };
     }
-    const response = await this.#request("/chat/completions", signal, body);
+    const onText = request.onText ? content=>request.onText(assistantStreamPreview(content,this.#key)) : null;
+    const response = await this.#request("/chat/completions", signal, onText ? {...body,stream:true} : body,onText);
     const choice = response?.choices?.[0];
     const calls = choice?.message?.tool_calls;
     if (request.tools?.length && calls?.length) {
