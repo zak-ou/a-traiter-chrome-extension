@@ -120,3 +120,14 @@ html:has(body.library) { width: auto; min-width: 0; }
 #org-results h3 { margin:8px 0; }
 #org-nav [aria-pressed=true] { border-color:currentColor; font-weight:700; }
 #org-results .org-stat { font-size:20px; font-weight:600; }
+
+#agent-dialog { width:min(820px,94vw); max-height:90vh; padding:24px; }
+#agent-dialog .agent-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+#agent-title { margin-right:auto; }
+#agent-thread article { border-top:1px solid var(--border); padding-block:12px; }
+#agent-thread details { margin-block:8px; }
+#agent-thread :is(pre,p) { white-space:pre-wrap; overflow-wrap:anywhere; }
+#agent-thread input:not([type=checkbox]) { max-width:320px; }
+#agent-dialog #agent-form { display:block; }
+#agent-form input[type=number] { width:5em; }
+#agent-thread :is(button,label) { margin:3px; }

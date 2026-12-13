@@ -27,6 +27,12 @@
   <script src="organizer/history.js" defer></script>
   <script src="organizer/executor.js" defer></script>
   <script src="organizer/dashboard.js" defer></script>
+  <script src="metadata-extractor.js" defer></script>
+  <script src="ai-agent/registry.js" defer></script>
+  <script src="ai-agent/tools.js" defer></script>
+  <script src="ai-agent/approval.js" defer></script>
+  <script src="ai-agent/agent.js" defer></script>
+  <script src="ai-agent/dashboard.js" defer></script>
 </head>
 <body class="library">
   <header class="dashboard-header">
@@ -38,6 +44,7 @@
   </header>
   <div class="library-layout">
     <aside id="library-sidebar" aria-label="Navigation de la bibliothèque">
+      <button id="open-agent">Assistant IA</button>
       <button id="open-organizer">Smart Organizer</button>
       <nav id="library-nav" aria-label="Vues"></nav>
       <section aria-labelledby="collections-heading">
@@ -195,6 +202,30 @@
     <p id="org-status" role="status"></p>
     <nav class="org-bar" id="org-nav" aria-label="Smart Organizer"></nav>
     <section id="org-results"></section>
+  </dialog>
+  <dialog id="agent-dialog" aria-labelledby="agent-title">
+    <header class="agent-bar">
+      <h2 id="agent-title">Assistant IA</h2>
+      <button id="agent-close">Fermer</button>
+    </header>
+    <p id="agent-connection"></p>
+    <p>Les messages et extraits de résultats nécessaires sont envoyés à Groq. L’historique est local.</p>
+    <div class="agent-bar">
+      <label>Historique <select id="agent-history"></select></label>
+      <button id="agent-new">Nouvelle conversation</button>
+      <button id="agent-delete">Supprimer la conversation</button>
+    </div>
+    <div id="agent-thread"></div>
+    <p id="agent-status" role="status"></p>
+    <form id="agent-form">
+      <label for="agent-input">Ta demande</label>
+      <textarea id="agent-input" rows="2" maxlength="1800" required></textarea>
+      <div class="agent-bar">
+        <button type="submit" class="btn-primary">Envoyer</button>
+        <button id="agent-stop" type="button" hidden>Annuler</button>
+        <label>Tours maximum <input id="agent-turns" type="number" min="1" max="8" value="8" required></label>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>
