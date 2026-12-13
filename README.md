@@ -155,3 +155,9 @@ Ouvre **Bibliothèque → Smart Organizer → Analyser ma bibliothèque**. Le ca
 Le réglage IA est facultatif. Groq reçoit alors des échantillons de titres et de libellés, complétés uniquement par les champs autorisés. Les notes personnelles sont exclues par défaut. Les protections du classement et des tags s’appliquent aux déplacements individuels et retraits. Vérifie séparément les fusions qui réaffectent toutes les associations de la source. Une ressemblance ne supprime aucune fiche.
 
 Consulte le [rapport de phase 7](PHASE-7.md) pour les choix techniques, les tests et la procédure Chrome. Lance `node --test tests/*.test.cjs` avec Node 22 récent. Le test supplémentaire `node tests/organizer-browser.cjs` utilise Chrome en mode headless avec stockage simulé. Définis la variable d’environnement `CHROME_BIN` si Chrome se trouve ailleurs que dans le chemin Windows par défaut.
+
+## Phase 8 — Assistant IA
+
+Ouvre **Bibliothèque → Assistant IA** après avoir configuré Groq. L’assistant cherche dans les liens, consulte les analyses enregistrées et propose des changements de classement. Choisis les lignes à appliquer dans la carte de confirmation. L’historique conversationnel se gère depuis le même dialogue.
+
+Le [rapport de phase 8](PHASE-8.md) décrit les outils, les permissions et la recette Chrome. Exécute `node --test tests/*.test.cjs` pour la suite automatisée et `node tests/agent-browser.cjs` pour le parcours Chrome simulé.
