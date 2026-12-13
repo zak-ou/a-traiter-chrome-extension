@@ -13,16 +13,11 @@ Après une modification du code, clique sur **Recharger** dans `chrome://extensi
 
 ## Prise en main
 
-1. Ouvre le popup, clique sur **Nouvelle fiche**, saisis « Comprendre les webhooks » et clique sur **Enregistrer**. La fiche apparaît dans **À traiter** avec le type **Autre**.
-2. Pour garder une page, ouvre **Nouvelle fiche** sur cette page, clique sur **Capturer cette page**, puis vérifie le titre et le lien avant d’enregistrer.
-3. Pour garder un extrait, sélectionne du texte sur une page Web. Clique sur **+ À traiter** près du texte ou choisis **Ajouter à « À traiter »** dans le menu clic droit. L’extrait est enregistré directement dans la note d’une nouvelle fiche.
-4. Quand tu as terminé, ouvre la fiche avec **Modifier** pour compléter ta note, enregistre, puis clique sur **Marquer comme traitée**. Tu retrouves la fiche dans la bibliothèque en choisissant le statut **Traité**.
-
-## Mettre les captures en pause
-
-Coche **Mettre les captures en pause** dans le popup pour désactiver la capture de l’onglet et masquer les deux raccourcis de sélection. Tu peux toujours consulter, modifier et ajouter manuellement des fiches. Le réglage est conservé dans le profil du navigateur. Décoche la case pour reprendre les captures.
-
-Pour désactiver toute l’extension, utilise son interrupteur dans `chrome://extensions`.
+- **Enregistrer cette page** sauvegarde l’onglet actif en une action.
+- **Ajouter des liens** accepte une URL par ligne et permet de choisir des onglets ouverts. Retire les liens inutiles avant de confirmer.
+- **Ouvrir ma bibliothèque** donne accès aux collections, tags, filtres, archives et à Smart Organizer.
+- Un clic droit sur un hyperlien propose **Enregistrer le lien dans À traiter**. La sélection de texte reste disponible via le bouton flottant.
+- Le menu ⚙ du popup contient la pause des captures. Les cinq derniers liens ouvrent leur URL et disposent d’un menu d’actions.
 
 ## Collections et tags
 
@@ -32,7 +27,6 @@ Depuis le popup, ouvre **Bibliothèque** pour naviguer entre toutes les ressourc
 - À la suppression d’une collection, choisis où déplacer ses ressources et ses sous-collections. Lors d’une fusion, l’aperçu indique le nombre d’éléments concernés et demande un nouveau nom pour chaque sous-collection en conflit.
 - Les tags sont partagés entre les fiches. La liste affiche d’abord les plus utilisés et indique les tags inutilisés. En saisissant un nom dans un sélecteur, tu peux choisir un tag existant ou en créer un.
 - Sélectionne plusieurs ressources pour les déplacer, ajouter ou retirer des tags, changer leur statut ou leur priorité, les mettre en favoris ou les archiver. Tu peux aussi faire glisser une collection ou les ressources sélectionnées vers une collection. Les menus offrent les mêmes destinations au clavier. L’ordre entre collections s’ajuste dans leur formulaire.
-- Dans le popup, **Classer** ouvre les champs de collection et de tags. En capture multiple, choisis une collection et des tags communs, puis ajoute les tags propres à chaque ressource dans sa ligne.
 
 Les filtres de la bibliothèque se combinent avec la collection et ses descendants. Pour les tags, **Tous les tags** exige qu’ils soient tous présents, **Au moins un tag** accepte une correspondance partielle, et **Sans tags** isole les fiches sans tag.
 
@@ -57,16 +51,13 @@ Mesures dans Chromium sur ce poste avec des fiches synthétiques et un stockage 
 | 1 000 | 33,4 ms | 3,6 ms | 39,6 ms |
 | 5 000 | 198,7 ms | 21,2 ms | 45,6 ms |
 
-## Gérer et capturer des ressources
+## Capture et enrichissement
 
-Le formulaire permet de choisir le type, la priorité et le statut. Une note, un bug ou une idée de projet peut être enregistré sans URL. Dans la liste, tu peux ajouter un favori, archiver une fiche ou la restaurer depuis **Archives**. La recherche porte aussi sur la description et le domaine. Les filtres par type, statut, priorité et favoris se combinent avec le tri par date d’ajout, modification ou titre.
+Le service de capture valide les URL Web et compare leur forme normalisée sous le verrou du catalogue. Les paramètres fonctionnels sont conservés. Une URL existante ouvre la fiche correspondante et permet d’actualiser les métadonnées accessibles.
 
-- **Capturer cette page** préremplit le titre, le lien, les métadonnées disponibles et un type suggéré, que tu peux corriger. Les métadonnées du document sont lues avec `activeTab` et `scripting` au clic.
-- **Capturer les ressources de cette page** affiche les liens HTTP et HTTPS présents dans la page active, sans ouvrir les destinations. Tu peux changer leur titre et leur type, puis sélectionner les liens à enregistrer.
-- **Coller des URL** accepte une URL par ligne. La prévisualisation compte les lignes invalides et les liens répétés, puis laisse choisir parmi les liens valides.
-- **Choisir des onglets ouverts** demande la permission facultative `tabs` pour lire l’URL, le titre et le favicon des onglets Web. Si Chrome ferme le popup après la demande, rouvre-le et relance la commande.
+La fiche est écrite localement avant l’analyse. Groq utilise les métadonnées disponibles si l’IA est configurée. L’extrait borné de l’onglet actif exige le réglage de partage du contenu. Les URL collées restent utilisables avec des métadonnées partielles. Aucun téléchargement de page externe n’est lancé pour ces URL. Le tableau de bord permet de relancer une analyse.
 
-Un doublon est signalé quand l’URL correspond à une fiche existante, après retrait des paramètres de suivi courants. Tu peux l’ignorer, ouvrir la fiche existante, en mettre à jour le titre et le type en conservant ses notes, ou confirmer un enregistrement séparé.
+Consulte le [rapport de refonte et sa recette Chrome](REFONTE-LIENS.md).
 
 ## Configuration IA avec Groq
 
@@ -125,9 +116,9 @@ Les tests automatisés utilisent des réponses simulées et n’exigent aucune c
 | Fichier | Rôle |
 | --- | --- |
 | `manifest.json` | Configuration Manifest V3, permissions (`storage`, `activeTab`, `contextMenus`) et déclaration du script de contenu. |
-| `popup.html` | Structure HTML du popup (barre supérieure, formulaire repliable, filtres, liste des fiches, dialogue de suppression). |
+| `popup.html` | Capture rapide, panneau d’import et cinq liens récents. |
 | `popup.css` | Mise en page (`400px` de large), thèmes clair et sombre automatiques (`prefers-color-scheme`), badges par type et styles du formulaire et des cartes. |
-| `popup.js` | Logique du popup : chargement/enregistrement, recherche, filtres, édition, changement de statut, suppression et synchronisation via `chrome.storage.onChanged`. |
+| `popup.js` | Pilotage des captures, des actions sur les liens récents et de la synchronisation Chrome. |
 | `background.js` | Service worker : création du menu contextuel, réception des messages `save-selection` et mise à jour du badge de l'icône. |
 | `content.js` | Affiche le bouton flottant `+ À traiter` lors d’une sélection de texte, selon le réglage de pause. |
 | `card-storage.js` | Helpers partagés (`cardKeyPrefix`, `isWebLink`, `newCard`, `writeCard`). |
@@ -151,21 +142,7 @@ Le catalogue versionné `library:catalog` conserve les collections et les tags a
 
 ### Vérifier une mise à jour
 
-1. Depuis une version précédente, crée une fiche avec un titre, une note et un lien, puis marque-la comme traitée.
-2. Recharge l’extension depuis `chrome://extensions`, en gardant la même installation. Dans la bibliothèque, sélectionne le statut **Traité** et vérifie que la fiche et son lien sont toujours présents.
-3. Modifie sa note, remets-la dans **À traiter**, ferme le popup et rouvre-le. Vérifie que la nouvelle note persiste.
-4. Actualise une page HTTPS et vérifie que la capture par le popup et la capture de texte créent toujours de nouvelles fiches. Active ensuite la pause et vérifie que les captures sont suspendues.
-5. Sur une page comportant plusieurs liens, ouvre **Capturer les ressources de cette page**. Modifie le titre d’une ligne, sélectionne deux liens, puis enregistre. Seules ces deux fiches doivent apparaître.
-6. Colle deux URL valides, une ligne invalide et une variante d’une URL avec `utm_source=test`. Vérifie le compte des entrées ignorées. Si la fiche existe déjà, teste la mise à jour avec une note personnelle déjà renseignée.
-7. Ouvre deux onglets Web et un onglet interne à Chrome. Lance **Choisir des onglets ouverts**, autorise l’accès et enregistre un seul des deux onglets Web. Vérifie qu’il persiste après réouverture du popup.
-8. Hors connexion, crée une note sans URL, modifie sa priorité, ajoute-la aux favoris, archive-la puis restaure-la. Vérifie les filtres et le tri.
-9. Dans la bibliothèque, crée **Développement › Backend › Kafka**. Classe deux ressources dans Kafka, puis active et désactive **Inclure les sous-collections** depuis Backend pour vérifier les résultats. Essaie de déplacer Développement dans Kafka. L’opération doit être refusée.
-10. Crée deux collections contenant chacune une sous-collection nommée **Docs**. Fusionne-les, saisis un nouveau nom pour résoudre le conflit, puis vérifie le chemin et les notes des ressources. Supprime ensuite la collection cible en choisissant des destinations pour les ressources et les sous-collections.
-11. Crée deux tags, assigne-les à plusieurs fiches et teste **Tous les tags**, **Au moins un tag** et **Sans tags**. Fusionne les tags, puis supprime le tag restant. Les fiches doivent rester disponibles.
-12. Dans le popup, importe deux URL, applique une collection et un tag communs, puis ajoute un tag propre à une ligne. Rouvre le popup et la bibliothèque pour vérifier les affectations et la provenance. Teste aussi un déplacement groupé et un déplacement par glisser-déposer.
-13. Clique deux fois sur **Ouvrir ma bibliothèque** depuis le popup. Vérifie que Chrome revient au même onglet. Capture une page pendant que la bibliothèque est ouverte et vérifie que la nouvelle fiche apparaît sans rechargement.
-14. Cherche `sprng boot`, combine un filtre de statut et un tag, enregistre la vue, puis alterne liste, grille et tableau. Rouvre l’onglet et vérifie que la vue enregistrée et la préférence d’affichage sont toujours disponibles.
-15. Ouvre une fiche via **Ctrl+K**, modifie sa description, puis vérifie sa note et sa date de dernière consultation. Passe au thème sombre, puis ouvre le popup pour vérifier que le thème suit. Teste une restauration groupée et annule une suppression groupée avant de la confirmer sur des fiches de test.
+Suis la [recette Chrome de la refonte](REFONTE-LIENS.md) dans un profil de test.
 
 ### Tests automatisés
 

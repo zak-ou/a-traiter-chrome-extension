@@ -129,7 +129,8 @@ async function prepareResourceAnalysis(job, settings) {
   if (!card) throw new AIError("INVALID_REQUEST");
   if (job.automatic && !eligibleAutomaticCapture(card)) throw new AIError("INVALID_REQUEST");
   const metadata = analysisMetadata(card);
-  const source = !job.automatic && settings.allowPageContent ? (job.excerpt?.trim() || card.extractedContent || "") : "";
+  const mayUseExcerpt = !job.automatic || card.captureSource === "ACTIVE_TAB";
+  const source = mayUseExcerpt && settings.allowPageContent ? (job.excerpt?.trim() || card.extractedContent || "") : "";
   const text = cleanAnalysisText(source, 3600);
   const basis = !text ? "METADATA_ONLY" : text.length < 500 || String(source).length > 3600 || (!job.excerpt?.trim() && card.extractedContentPartial)
     ? "PARTIAL_CONTENT" : job.excerpt ? "USER_PROVIDED_CONTENT" : "PAGE_CONTENT";
@@ -296,7 +297,8 @@ async function applyAutomaticLinkAnalysis(job, context, analysis, signal) {
       mainSubject: analysis.mainSubject, technologies: analysis.technologies
     };
     for (const [field, value] of Object.entries(values)) if (!protectedFields.has(field) && value) card[field] = value;
-    if (!protectedFields.has("tagIds")) card.tagIds = resolveSuggestedTags(state, card.tagIds, analysis.tags.slice(0,8));
+    const tags = analysis.tags.filter(tag => tag.length <= 60 && tagMatchKey(tag)).slice(0, 8);
+    if (!protectedFields.has("tagIds")) card.tagIds = resolveSuggestedTags(state, card.tagIds, tags);
     const suggested = analysis.suggestedCollection.existingCollectionId;
     if (!protectedFields.has("collectionId") && !card.collectionId && state.collections.some(c => c.id === suggested))
       card.collectionId = suggested;

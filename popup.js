@@ -151,7 +151,8 @@ async function drawRecent() {
   }
   if (!list.childElementCount) list.textContent = "Aucun lien récent.";
   const theme = entries[preferencesKey]?.theme;
-  document.documentElement.dataset.theme = theme || "system";
+  document.documentElement.dataset.theme = theme && theme !== "system" ? theme :
+    matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   get("pause").checked = Boolean(entries[capturePausedKey]);
   get("save-page").disabled = get("add-links").disabled = get("pause").checked;
 }
