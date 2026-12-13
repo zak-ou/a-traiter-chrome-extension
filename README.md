@@ -170,3 +170,11 @@ Le catalogue versionné `library:catalog` conserve les collections et les tags a
 ### Tests automatisés
 
 Exécute `node --test tests/resources.test.cjs` depuis le dossier du projet. Cette suite utilise un stockage simulé et vérifie les fiches historiques, les écritures locales, le classement, l’extraction et la validation des lots.
+
+## Phase 7 — Smart Organizer
+
+Ouvre **Bibliothèque → Smart Organizer → Analyser ma bibliothèque**. Le calcul est local par défaut. Les rubriques Doublons, Collections, Tags, À organiser et Relations permettent de vérifier les constats. Dans Suggestions, compare les chemins, modifie les cibles puis accepte ou refuse les lignes. Seul **Appliquer les changements approuvés** écrit le lot confirmé. **Historique** permet d’annuler les modifications encore compatibles.
+
+Le réglage IA est facultatif. Groq reçoit alors des échantillons de titres et de libellés, complétés uniquement par les champs autorisés. Les notes personnelles sont exclues par défaut. Les protections du classement et des tags s’appliquent aux déplacements individuels et retraits. Vérifie séparément les fusions qui réaffectent toutes les associations de la source. Une ressemblance ne supprime aucune fiche.
+
+Consulte le [rapport de phase 7](PHASE-7.md) pour les choix techniques, les tests et la procédure Chrome. Lance `node --test tests/*.test.cjs` avec Node 22 récent. Le test supplémentaire `node tests/organizer-browser.cjs` utilise Chrome en mode headless avec stockage simulé. Définis la variable d’environnement `CHROME_BIN` si Chrome se trouve ailleurs que dans le chemin Windows par défaut.

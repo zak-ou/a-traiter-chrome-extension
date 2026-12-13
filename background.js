@@ -87,6 +87,19 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (Object.keys(changes).some(key => key.startsWith(cardKeyPrefix))) {
     updateBadge();
     queueCapturedAnalyses(changes);
+    const added = Object.entries(changes).filter(([key, change]) =>
+      key.startsWith(cardKeyPrefix) && !change.oldValue && change.newValue);
+    if (added.length) chrome.storage.local.get("org:settings").then(async data => {
+      const settings = data["org:settings"];
+      if (!settings?.enabled || !settings.afterCapture) return;
+      const catalog = (await chrome.storage.local.get(libraryKey))[libraryKey] || {};
+      const hints = added.slice(-50).map(([, change]) => {
+        const card = readResource(change.newValue);
+        return { id: card.id, unclassified: !card.collectionId,
+          tags: suggestCaptureTags(catalog, card).map(t => t.id).filter(Boolean) };
+      });
+      await chrome.storage.local.set({ "org:capture": hints });
+    });
   }
 });
 

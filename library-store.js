@@ -48,8 +48,8 @@ function mutateLibrary(change) {
     state.entries = stored;
     state.writes = {};
     const affected = new Set();
-    const result = change(state, affected);
     const updatedAt = Date.now();
+    const result = await change(state, affected, updatedAt);
     const entries = { ...state.writes, [libraryKey]: { version: 1, collections: state.collections, tags: state.tags } };
     for (const card of affected) entries[cardKeyPrefix + card.id] = { ...card, updatedAt };
     await chrome.storage.local.set(entries);
@@ -145,19 +145,7 @@ const collectionManager = {
     return libraryResources(state, { collectionId: id, includeDescendants });
   },
   save(details, id) {
-    return mutateLibrary(state => {
-      const existing = id ? requireItem(state.collections, id) : { id: crypto.randomUUID(), createdAt: Date.now() };
-      const values = { ...existing, ...details };
-      const collection = {
-        ...existing, name: cleanName(values.name), description: String(values.description || "").trim(),
-        parentId: values.parentId || null, color: validColor(values.color, "#6366f1"),
-        icon: Object.hasOwn(collectionIcons, values.icon) ? values.icon : "folder",
-        sortOrder: Number.isFinite(values.sortOrder) ? values.sortOrder : 0, updatedAt: Date.now()
-      };
-      validateCollection(state.collections, collection);
-      state.collections = [...state.collections.filter(item => item.id !== existing.id), collection];
-      return collection;
-    });
+    return mutateLibrary(state => stageCollection(state, details, id));
   },
   move(id, parentId) { return this.save({ parentId }, id); },
   remove(id, options) { return mutateLibrary((state, affected) => transferCollection(state, affected, id, options)); },
@@ -234,48 +222,14 @@ const tagManager = {
   save(details, id) { return mutateLibrary(state => saveTagRecord(state, details, id)); },
   remove(id) { return this.merge(id, null); },
   merge(id, target) {
-    return mutateLibrary((state, affected) => {
-      requireItem(state.tags, id);
-      if (target === id) throw new Error("Choisis un autre tag.");
-      if (target) requireItem(state.tags, target);
-      state.tags = state.tags.filter(tag => tag.id !== id);
-      for (const card of state.resources) {
-        if (!card.tagIds?.includes(id)) continue;
-        card.tagIds = [...new Set(card.tagIds.flatMap(tag => tag === id ? (target ? [target] : []) : [tag]))];
-        affected.add(card);
-      }
-    });
+    return mutateLibrary((state, affected) => stageTagMerge(state, affected, id, target));
   },
   assign(resourceId, tagId) { return changeResources([resourceId], { addTags: [tagId] }); },
   unassign(resourceId, tagId) { return changeResources([resourceId], { removeTags: [tagId] }); }
 };
 
 function changeResources(ids, changes) {
-  return mutateLibrary((state, affected) => {
-    if (changes.collectionId) requireItem(state.collections, changes.collectionId);
-    for (const id of [...changes.addTags || [], ...changes.removeTags || []]) requireItem(state.tags, id);
-    if (changes.status && !Object.hasOwn(resourceStatuses, changes.status)) throw new Error("Statut invalide.");
-    if (changes.priority && !Object.hasOwn(resourcePriorities, changes.priority)) throw new Error("Priorité invalide.");
-    for (const id of new Set(ids)) {
-      const card = requireItem(state.resources, id);
-      for (const field of ["collectionId", "priority", "favorite"]) {
-        if (Object.hasOwn(changes, field)) card[field] = changes[field];
-      }
-      if (changes.addTags || changes.removeTags) {
-        card.tagIds = [...new Set([...(card.tagIds || []), ...(changes.addTags || [])])]
-          .filter(tag => !changes.removeTags?.includes(tag));
-      }
-      if (changes.status && changes.status !== card.status) {
-        card.previousStatus = changes.status === "ARCHIVED" ? card.status : null;
-        card.status = changes.status;
-      }
-      if (changes.restore && card.status === "ARCHIVED") {
-        card.status = card.previousStatus || "INBOX";
-        card.previousStatus = null;
-      }
-      affected.add(card);
-    }
-  });
+  return mutateLibrary((state, affected) => stageResources(state, affected, ids, changes));
 }
 
 function libraryResources(state, { collectionId, includeDescendants, tagIds = [], tagMode = "AND", withoutTags } = {}) {
@@ -310,4 +264,57 @@ async function migrateLibraryTags() {
       affected.add(card);
     }
   });
+}
+
+// Shared staging functions run inside mutateLibrary, including grouped organizer edits.
+function stageCollection(state, details, id) {
+  const existing = id ? requireItem(state.collections, id) : { id: crypto.randomUUID(), createdAt: Date.now() };
+  const values = { ...existing, ...details };
+  const collection = {
+    ...existing, name: cleanName(values.name), description: String(values.description || "").trim(),
+    parentId: values.parentId || null, color: validColor(values.color, "#6366f1"),
+    icon: Object.hasOwn(collectionIcons, values.icon) ? values.icon : "folder",
+    sortOrder: Number.isFinite(values.sortOrder) ? values.sortOrder : 0, updatedAt: Date.now()
+  };
+  validateCollection(state.collections, collection);
+  state.collections = [...state.collections.filter(item => item.id !== existing.id), collection];
+  return collection;
+}
+
+function stageTagMerge(state, affected, id, target) {
+  requireItem(state.tags, id);
+  if (target === id) throw new Error("Choisis un autre tag.");
+  if (target) requireItem(state.tags, target);
+  state.tags = state.tags.filter(tag => tag.id !== id);
+  for (const card of state.resources) {
+    if (!card.tagIds?.includes(id)) continue;
+    card.tagIds = [...new Set(card.tagIds.flatMap(tag => tag === id ? (target ? [target] : []) : [tag]))];
+    affected.add(card);
+  }
+}
+
+function stageResources(state, affected, ids, changes) {
+  if (changes.collectionId) requireItem(state.collections, changes.collectionId);
+  for (const id of [...changes.addTags || [], ...changes.removeTags || []]) requireItem(state.tags, id);
+  if (changes.status && !Object.hasOwn(resourceStatuses, changes.status)) throw new Error("Statut invalide.");
+  if (changes.priority && !Object.hasOwn(resourcePriorities, changes.priority)) throw new Error("Priorité invalide.");
+  for (const id of new Set(ids)) {
+    const card = requireItem(state.resources, id);
+    for (const field of ["collectionId", "priority", "favorite"]) {
+      if (Object.hasOwn(changes, field)) card[field] = changes[field];
+    }
+    if (changes.addTags || changes.removeTags) {
+      card.tagIds = [...new Set([...(card.tagIds || []), ...(changes.addTags || [])])]
+        .filter(tag => !changes.removeTags?.includes(tag));
+    }
+    if (changes.status && changes.status !== card.status) {
+      card.previousStatus = changes.status === "ARCHIVED" ? card.status : null;
+      card.status = changes.status;
+    }
+    if (changes.restore && card.status === "ARCHIVED") {
+      card.status = card.previousStatus || "INBOX";
+      card.previousStatus = null;
+    }
+    affected.add(card);
+  }
 }

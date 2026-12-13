@@ -16,6 +16,17 @@
   <script src="ai-dashboard.js" defer></script>
   <script src="analysis-dashboard.js" defer></script>
   <script src="library.js" defer></script>
+  <script src="ai/prompts.js" defer></script>
+  <script src="ai/analysis.js" defer></script>
+  <script src="organizer/snapshot.js" defer></script>
+  <script src="organizer/detection.js" defer></script>
+  <script src="organizer/optimizers.js" defer></script>
+  <script src="organizer/semantic.js" defer></script>
+  <script src="organizer/planner.js" defer></script>
+  <script src="organizer/validator.js" defer></script>
+  <script src="organizer/history.js" defer></script>
+  <script src="organizer/executor.js" defer></script>
+  <script src="organizer/dashboard.js" defer></script>
 </head>
 <body class="library">
   <header class="dashboard-header">
@@ -27,6 +38,7 @@
   </header>
   <div class="library-layout">
     <aside id="library-sidebar" aria-label="Navigation de la bibliothèque">
+      <button id="open-organizer">Smart Organizer</button>
       <nav id="library-nav" aria-label="Vues"></nav>
       <section aria-labelledby="collections-heading">
         <div class="section-line"><h2 id="collections-heading">Collections</h2><button type="button" id="new-collection">Créer</button></div>
@@ -174,6 +186,15 @@
         <button type="button" id="dialog-cancel">Annuler</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="organizer" aria-labelledby="org-title">
+    <header class="org-bar"><h2 id="org-title">Smart Organizer</h2>
+      <button id="org-start" class="btn-primary">Analyser ma bibliothèque</button>
+      <button id="org-stop" hidden>Annuler l’analyse</button><button id="org-close">Fermer</button>
+    </header>
+    <p id="org-status" role="status"></p>
+    <nav class="org-bar" id="org-nav" aria-label="Smart Organizer"></nav>
+    <section id="org-results"></section>
   </dialog>
 </body>
 </html>
