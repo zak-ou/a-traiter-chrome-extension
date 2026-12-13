@@ -1,0 +1,22 @@
+body.quick-links { width: 350px; padding: 16px; }
+.quick-links .topbar { margin-bottom: 12px; }
+.quick-links h2 { font-size: 13px; margin: 0 0 5px; }
+.quick-links :is(#save-page, #add-links, #library) { width: 100%; margin-bottom: 6px; }
+.quick-links #library { margin-top: 10px; }
+.quick-links ul { padding: 0; margin: 0; list-style: none; }
+.quick-links #recent li, .quick-links #candidates li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.quick-links #recent a { flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.quick-links .link-title, .quick-links small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quick-links small { color: var(--text-muted); }
+.quick-links .favicon { width: 18px; height: 18px; flex: none; }
+.quick-links summary { cursor: pointer; }
+.quick-links .quick-settings { text-align: right; }
+.quick-links #feedback:empty, .quick-links #duplicates:empty { display: none; }
+.quick-links #feedback { margin: 8px 0; }
+.quick-links dialog { max-height: 90vh; }
+.quick-links #candidates { max-height: 140px; overflow: auto; }
+.quick-links #candidates span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.quick-links .quick-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.quick-links #recent details[open] { min-width: 112px; }
+.quick-links #recent details button { display: block; width: 100%; margin: 3px 0; }
+

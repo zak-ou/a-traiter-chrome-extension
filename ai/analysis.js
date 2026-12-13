@@ -240,7 +240,7 @@ async function executeResourceAnalysis(job, settings, provider, attempt, signal,
   signal.throwIfAborted();
   const classification = classifyAnalysis(analysis, await readLibrary());
   signal.throwIfAborted();
-  if (job.automatic) await applyAutomaticLinkAnalysis(job, context, analysis, classification, signal);
+  if (job.automatic || job.force) await applyAutomaticLinkAnalysis(job, context, analysis, signal);
   await writeAnalysisRun(job, "COMPLETED", { result: {
     id: crypto.randomUUID(), analyzedAt: Date.now(), provider: settings.provider, model: job.model,
     promptVersion: analysisPromptVersion, contentFingerprint: context.fingerprint, sourceFingerprint: context.sourceFingerprint,
@@ -282,7 +282,7 @@ function queueCapturedAnalyses(changes) {
   }).catch(() => {});
 }
 
-async function applyAutomaticLinkAnalysis(job, context, analysis, classification, signal) {
+async function applyAutomaticLinkAnalysis(job, context, analysis, signal) {
   await mutateLibrary(async (state, affected) => {
     const card = requireItem(state.resources, job.resourceId);
     if (!card.captureSource || !eligibleAutomaticCapture(card)) return;
@@ -343,7 +343,11 @@ async function reviewAnalysis(id, revision, changes, rejected) {
         if (parentId) card.collectionId = parentId;
       } else card[key] = value;
     }
-    if (Object.keys(changes).length) affected.add(card);
+    if (Object.keys(changes).length) {
+      const fields = Object.keys(changes).map(key => ({collection:"collectionId", tags:"tagIds", improvedTitle:"title"})[key] || key);
+      card.manuallyEditedFields = [...new Set([...(card.manuallyEditedFields || []), ...fields])];
+      affected.add(card);
+    }
     const prior = record.result.decisions || {};
     const decisions = { ...prior, ...Object.fromEntries(rejected.map(key => [key, "rejected"])),
       ...Object.fromEntries(Object.keys(changes).map(key => [key, "accepted"])) };

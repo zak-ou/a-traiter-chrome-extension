@@ -5,164 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>À traiter</title>
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="quick-links.css">
   <script src="card-storage.js" defer></script>
   <script src="resource-manager.js" defer></script>
   <script src="library-store.js" defer></script>
-  <script src="library-controls.js" defer></script>
   <script src="preferences.js" defer></script>
   <script src="metadata-extractor.js" defer></script>
   <script src="popup.js" defer></script>
-  <script src="batch-capture.js" defer></script>
 </head>
-<body>
+<body class="quick-links">
   <main>
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">À</span>
-        <div>
-          <h1>À traiter</h1>
-        </div>
-      </div>
-      <button id="toggle-form" class="btn-primary" type="button" aria-expanded="false" aria-controls="card-form">
-        + Nouvelle fiche
-      </button>
+    <header class="topbar"><h1>À traiter</h1>
+      <details class="quick-settings"><summary aria-label="Options">⚙</summary>
+        <label><input id="pause" type="checkbox"> Mettre les captures en pause</label>
+      </details>
     </header>
-
-    <label class="capture-setting">
-      <input id="pause-capture" type="checkbox" disabled>
-      Mettre les captures en pause
-    </label>
-
-    <p class="feedback" role="status"></p>
-    <button id="open-library" type="button">Ouvrir ma bibliothèque</button>
-    <details class="capture-tools">
-      <summary>Capturer plusieurs ressources</summary>
-      <button id="capture-links" type="button" disabled>Capturer les ressources de cette page</button>
-      <button id="capture-tabs" type="button" disabled>Choisir des onglets ouverts</button>
-      <button id="import-links" type="button">Coller des URL</button>
-    </details>
-
-    <form id="card-form" aria-labelledby="form-title" hidden>
-      <div class="form-header">
-        <h2 id="form-title">Nouvelle fiche</h2>
-        <button id="capture-page" class="btn-ghost" type="button" disabled>Capturer cette page</button>
-      </div>
-      <button id="capture-ai" class="btn-ghost" type="button" disabled>Préremplir avec l’IA</button>
-      <fieldset id="capture-ai-organization" hidden>
-        <legend>Classement proposé par l’IA</legend>
-        <div class="tag-options"></div>
-      </fieldset>
-
-      <div class="field">
-        <label for="title">Titre <span class="hint">(obligatoire)</span></label>
-        <input id="title" name="title" required placeholder="Comprendre les webhooks">
-      </div>
-
-      <div class="form-row">
-        <div class="field">
-          <label for="type">Type</label>
-          <select id="type" name="type"></select>
-        </div>
-
-        <div class="field">
-          <label for="link">Lien <span class="hint">(facultatif)</span></label>
-          <input id="link" name="link" type="url" placeholder="https://…">
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="note">Note <span class="hint">(facultative)</span></label>
-        <textarea id="note" name="note" rows="2" placeholder="Extrait, contexte ou action à faire…"></textarea>
-      </div>
-
-      <details>
-        <summary>Description, statut et priorité</summary>
-        <div class="field">
-          <label for="description">Description</label>
-          <textarea id="description" name="description" rows="2"></textarea>
-        </div>
-        <div class="form-row">
-          <div class="field"><label for="status">Statut</label><select id="status" name="status"></select></div>
-          <div class="field"><label for="priority">Priorité</label><select id="priority" name="priority"><option value="">Sans priorité</option></select></div>
-        </div>
-      </details>
-
-      <details>
-        <summary>Collection et tags</summary>
-        <div id="card-placement"></div>
-      </details>
-      <div class="form-actions">
-        <button type="submit" class="btn-primary" disabled>Enregistrer</button>
-        <button id="cancel-edit" type="button" hidden>Annuler</button>
-      </div>
-    </form>
-
-    <section class="list-section" aria-label="Fiches">
-      <div class="view-switch" role="group" aria-label="Statut des fiches">
-        <button type="button" aria-pressed="true" data-view="pending">
-          À traiter <span class="view-count" data-count="pending">0</span>
-        </button>
-        <button type="button" aria-pressed="false" data-view="archived">
-          Archives <span class="view-count" data-count="archived">0</span>
-        </button>
-      </div>
-
-      <div class="filters" role="group" aria-label="Filtres des fiches">
-        <div class="field">
-          <label for="search">Rechercher</label>
-          <input id="search" type="search" placeholder="Mot-clé…">
-        </div>
-        <div class="field">
-          <label for="type-filter">Filtrer par type</label>
-          <select id="type-filter">
-            <option value="">Tous les types</option>
-          </select>
-        </div>
-        <div class="field"><label for="status-filter">Statut</label><select id="status-filter"><option value="">Tous les statuts</option></select></div>
-        <div class="field"><label for="priority-filter">Priorité</label><select id="priority-filter"><option value="">Toutes les priorités</option></select></div>
-        <div class="field"><label for="sort">Trier par</label>
-          <select id="sort"><option value="created">Date d’ajout</option><option value="updated">Modification</option><option value="title">Titre</option></select>
-        </div>
-        <label class="capture-setting"><input id="favorite-filter" type="checkbox"> Favoris</label>
-      </div>
-
-      <p class="empty" role="status">Chargement des fiches…</p>
-      <ul class="cards" aria-label="Liste des fiches" hidden></ul>
+    <button id="save-page" class="btn-primary">＋ Enregistrer cette page</button>
+    <button id="add-links">Ajouter des liens</button>
+    <p id="feedback" role="status"></p>
+    <div id="duplicates"></div>
+    <section aria-labelledby="recent-title">
+      <h2 id="recent-title">Derniers liens</h2>
+      <ul id="recent"></ul>
     </section>
+    <button id="library">Ouvrir ma bibliothèque</button>
   </main>
-
-  <dialog id="batch-dialog" aria-labelledby="batch-title">
-    <h2 id="batch-title">Sélectionner les ressources</h2>
-    <form id="import-form" hidden>
-      <label for="import-urls">Une URL par ligne</label>
-      <textarea id="import-urls" rows="4" required></textarea>
-      <button type="submit">Prévisualiser</button>
-    </form>
-    <p id="batch-message" role="status"></p>
-    <div id="batch-preview" hidden>
-      <label for="batch-search">Rechercher dans les liens</label>
-      <input id="batch-search" type="search">
-      <label class="capture-setting"><input id="batch-all" type="checkbox"> Tout sélectionner (liens affichés)</label>
-      <p id="batch-count" role="status"></p>
-      <details id="batch-organization">
-        <summary>Collection et tags communs</summary>
-        <div id="batch-placement"></div>
-      </details>
-      <ul id="batch-list"></ul>
+  <dialog id="import">
+    <h2>Ajouter des liens</h2>
+    <label for="urls">Une URL par ligne</label>
+    <textarea id="urls" rows="3" placeholder="https://…"></textarea>
+    <p id="import-status" role="status"></p>
+    <ul id="candidates"></ul>
+    <button id="tabs">Ajouter les onglets ouverts</button>
+    <div class="quick-actions">
+      <button id="cancel-import">Fermer</button>
+      <button id="save-links" class="btn-primary">Enregistrer les liens</button>
     </div>
-    <div class="form-actions">
-      <button id="batch-cancel" type="button">Annuler</button>
-      <button id="batch-save" class="btn-primary" type="button" disabled>Enregistrer la sélection</button>
-    </div>
-  </dialog>
-
-  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-message">
-    <h2 id="delete-title">Supprimer la fiche ?</h2>
-    <p id="delete-message"></p>
-    <form method="dialog">
-      <button value="cancel" autofocus>Annuler</button>
-      <button value="delete" class="btn-danger">Supprimer</button>
-    </form>
   </dialog>
 </body>
 </html>

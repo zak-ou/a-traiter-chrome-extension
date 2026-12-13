@@ -591,7 +591,28 @@ byId("sidebar-toggle").addEventListener("click", event => {
 byId("previous-page").addEventListener("click", () => { resultsPage--; renderResources(); });
 byId("next-page").addEventListener("click", () => { resultsPage++; renderResources(); });
 byId("close-resource").addEventListener("click", () => closeResourceDetails());
-byId("new-resource").addEventListener("click", () => editResource());
+byId("new-resource").addEventListener("click", () => {
+  const url = element("input");
+  url.type = "url";
+  url.required = true;
+  openDialog("Ajouter un lien", [field("URL du lien", url)], async () => {
+    const result = await chrome.runtime.sendMessage({type:"CAPTURE_LINKS", links:[{url:url.value, source:"PASTED_URL"}]});
+    const item = result?.items?.[0];
+    if (!item || item.error) throw Error(item?.error || "Enregistrement impossible.");
+    if (item.duplicate) throw Error("Ce lien existe déjà dans la bibliothèque.");
+  });
+});
+
+function openLinkedResource() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const card = libraryState.resources.find(item => item.id === params.get("resource"));
+  if (!card) return;
+  if (params.get("mode") === "edit") editResource(card);
+  else if (params.get("mode") === "placement") editResourcePlacement(card);
+  else openResourceDetails(card.id);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+window.addEventListener("hashchange", openLinkedResource);
 byId("save-view").addEventListener("click", () => editSavedView());
 setupCommandPalette();
 
@@ -604,6 +625,7 @@ Promise.all([readPreferences(), readSavedViews(), migrateLibraryTags()]).then(as
   byId("sort-direction").value = preferences.sortDirection;
   libraryView = { mode: Object.hasOwn(viewLabels, preferences.home) ? preferences.home : "overview" };
   await refreshLibrary();
+  openLinkedResource();
 }).then(() => {
   if (byId("library-message").textContent === "Chargement…") byId("library-message").textContent = "";
 }).catch(error => { byId("library-message").textContent = error.message; });
