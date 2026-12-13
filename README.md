@@ -104,7 +104,7 @@ Les tests automatisés utilisent des réponses simulées et n’exigent aucune c
 - **Gestion complète des fiches** : créer, modifier, passer entre les statuts *À traiter* et *Traité*, et supprimer avec boîte de confirmation.
 - **Types de fiches** : `Notion`, `Bug`, `Lien`, `Idée` et `Autre`, avec badges colorés dans la liste.
 - **Recherche et filtres** : recherche instantanée (insensible à la casse et aux accents) sur le titre, la note et le lien, combinée à un filtre par type et aux onglets `À traiter` et `Archives` avec compteurs.
-- **Capture de la page active** : bouton *Capturer cette page* dans le formulaire pour remplir automatiquement le titre et l'URL de l'onglet actif (`http://` ou `https://`).
+- **Capture de la page active** ouvre le flux d’enregistrement direct depuis le popup.
 - **Capture directe du texte sélectionné** (pages `http://*/*` et `https://*/*`) :
   - **Bouton flottant `+ À traiter`** qui apparaît près de la sélection sur la page pour enregistrer en un clic.
   - **Menu contextuel** au clic droit : *Ajouter à « À traiter »*.
@@ -167,3 +167,14 @@ Le [rapport de phase 8](PHASE-8.md) décrit les outils, les permissions et la re
 Coche des liens dans la bibliothèque puis choisis **Interroger l’assistant** pour les comparer ou les résumer. Tu peux aussi rechercher un sujet dans le dialogue et revenir sur les résultats précédents. Les synthèses documentées affichent des liens sources résolus depuis la bibliothèque.
 
 La barre latérale permet de retrouver et de renommer les conversations. Les préférences personnelles et les suggestions locales se règlent séparément de l’historique. Le [rapport de phase 9](PHASE-9.md) détaille les sources, le streaming, les limites et la recette Chrome.
+
+## Version 1.0.0
+
+Chrome 130 ou ultérieur. **Bibliothèque → Paramètres → Stockage local** permet d’exporter un JSON ou de vérifier un aperçu avant import. L’analyse automatique après capture se règle séparément de l’accès à Groq.
+
+- [Guide d’installation, configuration IA et dépannage](release/GUIDE.md)
+- [Politique de confidentialité](PRIVACY.md)
+- [Rapport d’audit et matrice de validation](PHASE-10.md)
+- [Dossier Chrome Web Store](release/STORE-LISTING.md)
+
+Exécute `node --test tests/*.test.cjs` pour les tests et `scripts/build-release.ps1` pour créer le ZIP de production dans `dist`.
