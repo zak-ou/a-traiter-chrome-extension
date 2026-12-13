@@ -95,14 +95,22 @@ function drawImport() {
   get("save-links").disabled = !candidates.size || candidates.size > 200;
 }
 
+const recentLinks = createRecentLinks();
+const popupPreferences = {};
+let popupReady = false;
+let renderRevision = 0;
+const pendingPopupChanges = new Map();
+let redrawTimer;
+
 async function drawRecent() {
-  const entries = await chrome.storage.local.get(null);
-  const cards = (await readLibrary(entries)).resources.filter(card => isWebLink(card.link) && card.status !== "ARCHIVED");
-  cards.sort((a,b) => b.createdAt - a.createdAt);
+  const version = ++renderRevision;
+  const cards = recentLinks.latest();
+  const entries = cards.length ? await chrome.storage.local.get(cards.map(card => analysisPrefix + card.id)) : {};
+  if (version !== renderRevision) return;
   const list = get("recent");
   const opened = list.querySelector("details[open]")?.dataset.id;
   list.replaceChildren();
-  for (const card of cards.slice(0,5)) {
+  for (const card of cards) {
     const item = document.createElement("li");
     const link = document.createElement("a");
     link.href = card.link;
@@ -112,13 +120,14 @@ async function drawRecent() {
     icon.className = "favicon";
     icon.textContent = "↗";
     icon.setAttribute("aria-hidden", "true");
-    if (isWebLink(card.favicon)) {
+    const favicon = resourceFavicon(card);
+    if (favicon) {
       const image = document.createElement("img");
       image.className = "favicon";
       image.alt = "";
       image.referrerPolicy = "no-referrer";
       image.onerror = () => image.replaceWith(icon);
-      image.src = card.favicon;
+      image.src = favicon;
       item.append(image);
     } else item.append(icon);
     const title = document.createElement("strong");
@@ -150,10 +159,10 @@ async function drawRecent() {
     list.append(item);
   }
   if (!list.childElementCount) list.textContent = "Aucun lien récent.";
-  const theme = entries[preferencesKey]?.theme;
+  const theme = popupPreferences[preferencesKey]?.theme;
   document.documentElement.dataset.theme = theme && theme !== "system" ? theme :
     matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  get("pause").checked = Boolean(entries[capturePausedKey]);
+  get("pause").checked = Boolean(popupPreferences[capturePausedKey]);
   get("save-page").disabled = get("add-links").disabled = get("pause").checked;
 }
 
@@ -202,6 +211,34 @@ get("save-links").onclick = async () => {
 };
 get("library").onclick = () => openLibrary().catch(error => {feedback.textContent = error.message;});
 get("pause").onchange = () => chrome.storage.local.set({[capturePausedKey]:get("pause").checked});
-chrome.storage.onChanged.addListener(() => drawRecent().catch(error => {feedback.textContent = error.message;}));
-drawRecent().catch(error => {feedback.textContent = error.message;});
+function scheduleRecentRender() {
+  clearTimeout(redrawTimer);
+  redrawTimer = setTimeout(() => drawRecent().catch(error => {feedback.textContent = error.message;}), 25);
+}
+
+function applyPopupChange(key, value) {
+  if (key === preferencesKey || key === capturePausedKey) {
+    popupPreferences[key] = value;
+    return true;
+  }
+  if (key.startsWith(analysisPrefix)) return recentLinks.latest().some(card => analysisPrefix + card.id === key);
+  return recentLinks.apply(key, value);
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area && area !== "local") return;
+  let changed = false;
+  for (const [key, change] of Object.entries(changes || {})) {
+    if (!popupReady) pendingPopupChanges.set(key, change.newValue);
+    else if (applyPopupChange(key, change.newValue)) changed = true;
+  }
+  if (changed) scheduleRecentRender();
+});
+readRecentLinkEntries(chrome.storage.local).then(entries => {
+  for (const [key,value] of Object.entries(entries)) applyPopupChange(key,value);
+  for (const [key,value] of pendingPopupChanges) applyPopupChange(key,value);
+  pendingPopupChanges.clear();
+  popupReady = true;
+  return drawRecent();
+}).catch(error => {feedback.textContent = error.message;});
 

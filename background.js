@@ -9,6 +9,10 @@ const linkMenuId = "save-link";
 const pageMenuId = "save-page";
 const selectionMenuId = "save-selection";
 let badgeRevision = 0;
+let badgeTimer;
+const restrictLibraryStorage = () => chrome.storage.local.setAccessLevel({accessLevel:"TRUSTED_CONTEXTS"})
+  .catch(() => console.error("Protection du stockage local indisponible."));
+restrictLibraryStorage();
 
 function updateSelectionMenu(paused) {
   for (const id of [selectionMenuId, linkMenuId, pageMenuId]) chrome.contextMenus.update(id, { visible: !paused }, () => {
@@ -48,7 +52,8 @@ async function saveSelectionCard({ title, note, link }) {
   return true;
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({id: linkMenuId, title: "Enregistrer le lien dans À traiter", contexts: ["link"],
     targetUrlPatterns: ["http://*/*", "https://*/*"], visible: false});
   chrome.contextMenus.create({id: pageMenuId, title: "Enregistrer cette page dans À traiter", contexts: ["page"],
@@ -77,10 +82,14 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   if (changes[capturePausedKey]) {
-    updateSelectionMenu(changes[capturePausedKey].newValue === true);
+    const paused = changes[capturePausedKey].newValue === true;
+    updateSelectionMenu(paused);
+    chrome.tabs.query({}).then(tabs => Promise.allSettled(tabs.filter(tab => tab.id >= 0)
+      .map(tab => chrome.tabs.sendMessage(tab.id,{type:"CAPTURE_PAUSE_CHANGED",paused})))).catch(()=>{});
   }
   if (Object.keys(changes).some(key => key.startsWith(cardKeyPrefix))) {
-    updateBadge();
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(updateBadge,100);
     queueCapturedAnalyses(changes);
     const added = Object.entries(changes).filter(([key, change]) =>
       key.startsWith(cardKeyPrefix) && !change.oldValue && change.newValue);
@@ -94,7 +103,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           tags: suggestCaptureTags(catalog, card).map(t => t.id).filter(Boolean) };
       });
       await chrome.storage.local.set({ "org:capture": hints });
-    });
+    }).catch(() => console.warn("Aperçu de classement indisponible."));
   }
 });
 
@@ -126,7 +135,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       error => sendResponse({ ok: false, error: publicAIError(error) }));
     return true;
   }
-  if (message?.type === "CAPTURE_LINKS" && ["popup.html", "library.html"].some(page => sender.url === chrome.runtime.getURL(page))) {
+  if (message?.type === "CAPTURE_LINKS" && sender.id === chrome.runtime.id &&
+      (sender.frameId ?? 0) === 0 && ["popup.html", "library.html"].some(page => sender.url === chrome.runtime.getURL(page))) {
     if (!Array.isArray(message.links) || message.links.length > 200) {
       sendResponse({ok:false, error:"200 liens maximum par lot."});
       return;
@@ -140,12 +150,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })();
     return true;
   }
-  if (message?.type !== "save-selection") return;
+  const contentSender = sender.id === chrome.runtime.id && Number.isInteger(sender.tab?.id) && isWebLink(sender.url);
+  if (!contentSender) return;
+  if (message?.type === "CAPTURE_PAUSE_STATE") {
+    chrome.storage.local.get(capturePausedKey).then(data => sendResponse({ok:true,paused:data[capturePausedKey] === true}),
+      () => sendResponse({ok:false}));
+    return true;
+  }
+  if (message?.type !== "save-selection" || typeof message.note !== "string" || !message.note.trim()) return;
 
   saveSelectionCard({
     title: message.title || sender.tab?.title,
     note: message.note,
-    link: message.link || sender.frameUrl || sender.url || sender.tab?.url
+    link: sender.url
   })
     .then(ok => sendResponse({ ok }))
     .catch(error => {

@@ -257,6 +257,7 @@ function eligibleAutomaticCapture(card) {
   const url = new URL(card.link);
   const host = url.hostname;
   return !url.username && !url.password && host.includes(".") &&
+    ![...url.searchParams.keys()].some(key => /token|password|signature|session|secret|credential|(?:^|_)key$/i.test(key)) &&
     !/^(?:\d+\.|localhost\.|mail\.|webmail\.|intranet\.|docs\.google\.|drive\.google\.|outlook\.)/i.test(host) &&
     !/\.(?:local|internal|localhost|test)$/i.test(host) &&
     !/(?:^|\/)(?:login|sign-in|account|settings|admin|private|inbox)(?:\/|$)/i.test(url.pathname);
@@ -269,13 +270,13 @@ function queueCapturedAnalyses(changes) {
   if (!ids.length) return;
   captureAnalysisQueue = captureAnalysisQueue.then(async () => {
     const settings = await readAISettings();
-    if (!settings.enabled || !settings.model) return;
+    if (!settings.enabled || !settings.autoAnalyze || !settings.model) return;
     await initializeAI();
     for (const resourceId of ids) {
       const current = await readAISettings();
-      if (!current.enabled) break;
+      if (!current.enabled || !current.autoAnalyze) break;
       const card = await resourceManager.get(resourceId);
-      if (!card || (!card.captureSource && !current.autoAnalyze)) continue;
+      if (!card || !eligibleAutomaticCapture(card)) continue;
       try {
         await queueAIRequest("analysis", { resourceId, requestId: crypto.randomUUID() }, "capture");
       } catch { /* Captures are already saved. Their analysis state is independent. */ }

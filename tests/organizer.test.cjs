@@ -256,7 +256,7 @@ test("storage rejection leaves prior data and pending approval intact", async ()
   f.ctx.chrome.storage.local.set = async () => {
     throw Error("quota");
   };
-  await assert.rejects(f.ctx.applyOrganization(p), /quota/);
+  await assert.rejects(f.ctx.applyOrganization(p), /quota/i);
   assert.equal(f.db["card:a"].collectionId, undefined);
   assert.equal(p.status, "PENDING_REVIEW");
 });

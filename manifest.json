@@ -1,23 +1,48 @@
 {
   "manifest_version": 3,
   "name": "À traiter",
-  "version": "0.1.0",
-  "description": "Un carnet pour retrouver ce que vous voulez traiter plus tard.",
-  "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
-  "optional_permissions": ["tabs"],
-  "optional_host_permissions": ["https://api.groq.com/*"],
+  "version": "1.0.0",
+  "description": "Enregistrez, organisez et retrouvez vos liens dans une bibliothèque locale, avec un assistant IA facultatif.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "scripting"
+  ],
+  "optional_permissions": [
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "https://api.groq.com/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["card-storage.js", "content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "card-storage.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "action": {
     "default_title": "À traiter",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "icon-128.png"
+    }
+  },
+  "minimum_chrome_version": "130",
+  "icons": {
+    "128": "icon-128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://api.groq.com; base-uri 'none'"
   }
 }

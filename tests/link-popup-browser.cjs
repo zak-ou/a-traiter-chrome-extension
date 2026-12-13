@@ -12,13 +12,14 @@ const data = {};
 const listeners = [];
 chrome.storage = {local:{get:async()=>structuredClone(data),set:async values=>{
   Object.assign(data,values);
-  for(const listener of listeners)listener();
+  for(const listener of listeners)listener(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}])),"local");
 }},onChanged:{addListener:fn=>listeners.push(fn)}};
 chrome.tabs = {query:async()=>[{id:1,url:"https://example.com",title:"Example"}]};
 chrome.scripting = {executeScript:async()=>[{result:{link:"https://example.com",title:"Example"}}]};
 chrome.runtime = {sendMessage:async({links})=>{
-  for(const {url} of links)data["card:"+url]={id:url,title:url,link:url,createdAt:Date.now()};
-  for(const listener of listeners)listener();
+  const values={};
+  for(const {url} of links)values["card:"+url]={id:url,title:url,link:url,createdAt:Date.now()};
+  await chrome.storage.local.set(values);
   return {ok:true,items:links.map(link=>({id:link.url,url:link.url}))};
 }};
 window.onerror = message => document.title = "ERROR "+message;
@@ -31,7 +32,7 @@ window.addEventListener("load",async()=>{
     urls.oninput();
     await document.querySelector("#candidates button").onclick();
     await document.querySelector("#save-links").onclick();
-    await new Promise(resolve=>setTimeout(resolve,10));
+    await new Promise(resolve=>setTimeout(resolve,80));
     if(!document.title.startsWith("ERROR") && document.querySelectorAll("#recent li").length===2 &&
        !document.querySelector("#import").open && document.querySelector("#feedback").textContent.includes("invalide"))
       document.title = "LINK_POPUP_PASS";

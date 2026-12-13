@@ -38,6 +38,13 @@ function isWebLink(value) {
   return protocol === "https:" || protocol === "http:";
 }
 
+function resourceFavicon(card) {
+  if (!isWebLink(card.link) || !isWebLink(card.favicon)) return "";
+  const page = new URL(card.link);
+  const icon = new URL(card.favicon);
+  return icon.protocol === "https:" && page.origin === icon.origin && !icon.username && !icon.password ? icon.href : "";
+}
+
 function getDomain(link) {
   return isWebLink(link) ? new URL(link).hostname : "";
 }
@@ -54,6 +61,17 @@ function newCard(details) {
   });
 }
 
+async function writeLocalLibrary(entries) {
+  try {
+    await chrome.storage.local.set(entries);
+  } catch (error) {
+    if (/quota|QUOTA_BYTES/i.test(error?.message || "")) {
+      throw new Error("Quota du stockage local atteint. Exporte la bibliothèque avant de libérer de l’espace.",{cause:error});
+    }
+    throw error;
+  }
+}
+
 async function writeCard(card) {
   const [resource] = await writeCards([card]);
   return resource;
@@ -63,7 +81,7 @@ async function writeCards(cards) {
   const updatedAt = Date.now();
   const resources = cards.map(card => ({ ...readResource(card), domain: getDomain(card.link), updatedAt }));
   if (resources.length) {
-    await chrome.storage.local.set(Object.fromEntries(resources.map(card => [cardKeyPrefix + card.id, card])));
+    await writeLocalLibrary(Object.fromEntries(resources.map(card => [cardKeyPrefix + card.id, card])));
   }
   return resources;
 }

@@ -13,18 +13,16 @@
   let hideTimer = null;
   let showTimer = null;
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local" || !changes[capturePausedKey]) return;
+  chrome.runtime.onMessage.addListener((message,sender) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== "CAPTURE_PAUSE_CHANGED") return;
     pauseChanged = true;
-    capturesPaused = changes[capturePausedKey].newValue === true;
+    capturesPaused = message.paused === true;
     if (capturesPaused) hidePill();
   });
 
-  chrome.storage.local.get(capturePausedKey).then(settings => {
-    if (!pauseChanged) capturesPaused = settings[capturePausedKey] === true;
-  }).catch(() => {
-    // Keep the shortcut hidden if the extension is unavailable.
-  });
+  chrome.runtime.sendMessage({type:"CAPTURE_PAUSE_STATE"}).then(response => {
+    if (!pauseChanged && response?.ok) capturesPaused = response.paused === true;
+  }).catch(() => {});
 
   function ensureUI() {
     if (host) return;
@@ -161,7 +159,7 @@
   function isEditableTarget(node) {
     const el = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
     if (!el || typeof el.closest !== "function") return false;
-    return Boolean(el.closest("input, textarea, select"));
+    return Boolean(el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]"));
   }
 
   function getSelectionRect(selection) {

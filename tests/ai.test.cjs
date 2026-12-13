@@ -361,7 +361,9 @@ test("review is partial and revision-bound, preserves notes and rejected fields 
 });
 
 test("automatic capture analysis requires opt-in and never submits stored excerpts", async () => {
-  const card = { ...kafka, captureMethod: "page", extractedContent: "Texte confidentiel" };
+  const card = { ...kafka, link:"https://kafka.apache.org/docs", captureMethod: "page", extractedContent: "Texte confidentiel" };
+  const blocked=fixture(()=>assert.fail("Signed URL cannot be used for automatic analysis"));
+  assert.equal(blocked.eval('eligibleAutomaticCapture({link:"https://example.com/doc?token=redacted"})'),false);
   const f = fixture((_, options) => {
     assert.ok(!options.body.includes("Texte confidentiel"));
     return completion(JSON.stringify(suggestedAnalysis("METADATA_ONLY")));

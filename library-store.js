@@ -50,9 +50,11 @@ function mutateLibrary(change) {
     const affected = new Set();
     const updatedAt = Date.now();
     const result = await change(state, affected, updatedAt);
-    const entries = { ...state.writes, [libraryKey]: { version: 1, collections: state.collections, tags: state.tags } };
+    const catalog = {version:1, collections:state.collections, tags:state.tags};
+    const entries = {...state.writes};
+    if (JSON.stringify(stored[libraryKey]) !== JSON.stringify(catalog)) entries[libraryKey] = catalog;
     for (const card of affected) entries[cardKeyPrefix + card.id] = { ...card, updatedAt };
-    await chrome.storage.local.set(entries);
+    if (Object.keys(entries).length) await writeLocalLibrary(entries);
     return result;
   });
 }
