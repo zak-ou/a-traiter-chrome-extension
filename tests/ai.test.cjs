@@ -52,7 +52,7 @@ function fixture(fetcher, previous = {}) {
     }
   });
   for (const file of ["card-storage.js", "resource-manager.js", "library-store.js", "search-engine.js",
-    "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js", "ai/analysis.js"]) {
+    "ai/provider.js", "ai/settings.js", "ai/prompts.js", "ai/service.js", "ai/analysis.js", "ai-agent/registry.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", file), "utf8"), context);
   }
   vm.runInContext("Object.assign(aiKeyVault, vault)", context);
@@ -375,4 +375,33 @@ test("automatic capture analysis requires opt-in and never submits stored excerp
   await f.eval('queueCapturedAnalyses({ "card:kafka": { newValue: { id: "kafka", captureMethod: "page", link: "https://kafka.apache.org/" } } }); captureAnalysisQueue');
   assert.equal(f.calls.length, 1);
   assert.equal((await f.send("AI_GET_ANALYSIS", { resourceId: "kafka" })).run.status, "COMPLETED");
+});
+
+test("agent uses native local tool calling through the existing provider", async () => {
+  const f = fixture((url, options) => {
+    const body = JSON.parse(options.body);
+    assert.ok(body.tools.some(tool => tool.function.name === "search_resources"));
+    assert.ok(body.tools.every(tool => tool.type === "function"));
+    assert.equal(body.parallel_tool_calls, false);
+    return response({choices:[{finish_reason:"tool_calls",message:{tool_calls:[{
+      type:"function",function:{name:"search_resources",arguments:'{"query":"AWS"}'}
+    }]}}]});
+  });
+  await f.start();
+  const result = await f.request("AI_AGENT_TURN",{prompt:"Trouve AWS"});
+  assert.equal(result.decision.name,"search_resources");
+  assert.equal(result.decision.args.query,"AWS");
+});
+test("agent JSON fallback is validated and unauthorized sender is blocked", async () => {
+  const f = fixture((url,options) => {
+    const body=JSON.parse(options.body);
+    assert.equal(body.response_format.type,"json_object");
+    assert.equal(body.tools,undefined);
+    return completion('{"name":"delete_resource","args":{"id":"a"}}');
+  });
+  await f.start();
+  f.eval('groqCapabilities["openai/gpt-oss-20b"].tools = false');
+  await assert.rejects(f.request("AI_AGENT_TURN",{prompt:"Delete"}),{code:"SCHEMA_VALIDATION_FAILED"});
+  await assert.rejects(f.send("AI_AGENT_TURN",{prompt:"Read",requestId:"safe-test-id-1234"},
+    {...dashboard,url:"https://example.com"}),{code:"PERMISSION_DENIED"});
 });

@@ -6,7 +6,7 @@ const groqCapabilities = {
   "openai/gpt-oss-20b": { structured: "strict", tools: true, reasoning: true },
   "openai/gpt-oss-120b": { structured: "strict", tools: true, reasoning: true },
   "qwen/qwen3.8-27b": { structured: "strict", tools: true },
-  "meta-models/muse-spark-open": { structured: "strict" },
+  "meta-models/muse-spark-open": { structured: "strict", tools: true },
   "llama-3.1-8b-instant": { structured: "json", tools: true },
   "llama-3.3-70b-versatile": { structured: "json", tools: true }
 };
@@ -67,6 +67,12 @@ function providerError(status, code, retryAfterMs) {
   if (status >= 500 || status === 498) return new AIError("PROVIDER_UNAVAILABLE", { retryable: true, retryAfterMs });
   if (status === 499) return new AIError("REQUEST_CANCELLED");
   return new AIError("INVALID_REQUEST");
+}
+
+function providerUsage(response) {
+  const tokens = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return {inputTokens:tokens(response.usage?.prompt_tokens),
+    outputTokens:tokens(response.usage?.completion_tokens),totalTokens:tokens(response.usage?.total_tokens)};
 }
 
 class AIProvider {
@@ -132,6 +138,12 @@ class GroqProvider extends AIProvider {
       model, messages, temperature: options.temperature, max_completion_tokens: options.maxOutputTokens
     };
     if (capabilities.reasoning) body.reasoning_effort = "low";
+    if (request.tools?.length && capabilities.tools) {
+      body.tools = request.tools;
+      body.tool_choice = "auto";
+      body.parallel_tool_calls = false;
+    }
+    if (request.jsonMode) body.response_format = {type:"json_object"};
     if (request.schema && capabilities.structured === "strict") {
       body.response_format = { type: "json_schema", json_schema: { name: request.schema.name, strict: true, schema: request.schema.wire } };
     } else if (request.schema && capabilities.structured === "json") {
@@ -139,16 +151,21 @@ class GroqProvider extends AIProvider {
     }
     const response = await this.#request("/chat/completions", signal, body);
     const choice = response?.choices?.[0];
+    const calls = choice?.message?.tool_calls;
+    if (request.tools?.length && calls?.length) {
+      const call = calls[0];
+      if (calls.length !== 1 || call.type !== "function" || typeof call.function?.arguments !== "string" ||
+          call.function.arguments.length > 5000) throw new AIError("INVALID_RESPONSE");
+      let args;
+      try { args = JSON.parse(redactAISecrets(call.function.arguments,this.#key)); }
+      catch { throw new AIError("INVALID_JSON"); }
+      return {toolCall:{name:call.function.name,args},usage:providerUsage(response)};
+    }
     if (typeof choice?.message?.content !== "string" || !choice.message.content.trim() ||
         choice.message.content.length > 100000) throw new AIError("INVALID_RESPONSE");
-    const tokens = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
     return {
       content: choice.message.content.replaceAll(this.#key, "[clé masquée]"),
-      usage: {
-        inputTokens: tokens(response.usage?.prompt_tokens),
-        outputTokens: tokens(response.usage?.completion_tokens),
-        totalTokens: tokens(response.usage?.total_tokens)
-      },
+      usage: providerUsage(response),
       finishReason: ["stop", "length", "content_filter"].includes(choice.finish_reason) ? choice.finish_reason : null
     };
   }

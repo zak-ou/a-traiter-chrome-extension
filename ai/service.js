@@ -6,7 +6,7 @@ let aiConcurrency = 2;
 let aiInitialized;
 let aiCooldownUntil = 0;
 
-const aiOperations = new Set(["models", "connection", "text", "structured", "analysis", "prefill"]);
+const aiOperations = new Set(["models", "connection", "text", "structured", "analysis", "prefill", "agent"]);
 const aiRequestId = value => typeof value === "string" && /^[a-z0-9-]{12,64}$/i.test(value);
 
 function initializeAI() {
@@ -117,6 +117,21 @@ async function executeAIJob(job) {
     } else if (job.operation === "analysis") {
       result = await executeResourceAnalysis(job, settings, provider, attempt, signal, key);
       observedUsage = result.usage;
+    } else if (job.operation === "agent") {
+      const native = groqCapabilities[job.model]?.tools;
+      const request = {model:job.model, signal,
+        messages:[
+          {role:"system",content:agentSystemPrompt + (native ? "" : " Format JSON : {answer} ou {name,args}. Outils : " +
+            Object.entries(agentTools).map(([name,tool]) => name + " " + JSON.stringify(tool.schema)).join("\n"))},
+          {role:"user",content:redactAISecrets(job.prompt,key)}
+        ],
+        tools:native ? agentDefinitions() : undefined, jsonMode:!native,
+        options:{temperature:0,maxOutputTokens:Math.max(512,settings.maxOutputTokens)}};
+      result = await attempt(() => provider.generate(request));
+      observedUsage = result.usage;
+      if (native && !result.toolCall) result.content = JSON.stringify({answer:result.content.slice(0,3000)});
+      try { result = {decision:parseAgentDecision(result),usage:result.usage}; }
+      catch { throw new AIError("SCHEMA_VALIDATION_FAILED"); }
     } else if (job.operation === "prefill") {
       result = await generateCaptureDraft(job, provider, attempt, signal, key);
       observedUsage = result.usage;
@@ -173,7 +188,7 @@ function drainAIQueue() {
 
 async function queueAIRequest(operation, message, owner) {
   if (!aiOperations.has(operation) || !aiRequestId(message.requestId)) throw new AIError("INVALID_REQUEST");
-  const requiresPrompt = operation === "text" || operation === "structured";
+  const requiresPrompt = operation === "text" || operation === "structured" || operation === "agent";
   if (requiresPrompt && (typeof message.prompt !== "string" || !message.prompt.trim() || message.prompt.length > 8000)) {
     throw new AIError("INVALID_REQUEST");
   }
@@ -221,6 +236,7 @@ const aiMessageFields = {
   AI_GET_SETTINGS: [], AI_SAVE_SETTINGS: ["settings"],
   AI_SET_API_KEY: ["key", "remember"], AI_CLEAR_API_KEY: [], AI_RESET: [],
   AI_LIST_MODELS: ["requestId"], AI_TEST_CONNECTION: ["requestId"],
+  AI_AGENT_TURN: ["requestId", "prompt"],
   AI_GENERATE_TEXT: ["requestId", "prompt", "model"], AI_GENERATE_STRUCTURED: ["requestId", "prompt", "model"],
   AI_ANALYZE_RESOURCE: ["requestId", "resourceId", "excerpt", "force"],
   AI_PREFILL_CAPTURE: ["requestId", "metadata"],
@@ -276,6 +292,7 @@ async function runAIMessage(message, sender) {
       return {};
     case "AI_LIST_MODELS": return queueAIRequest("models", message, owner);
     case "AI_TEST_CONNECTION": return queueAIRequest("connection", message, owner);
+    case "AI_AGENT_TURN": return queueAIRequest("agent", message, owner);
     case "AI_GENERATE_TEXT": return queueAIRequest("text", message, owner);
     case "AI_GENERATE_STRUCTURED": return queueAIRequest("structured", message, owner);
     case "AI_ANALYZE_RESOURCE": return queueAIRequest("analysis", message, owner);
