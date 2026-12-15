@@ -25,7 +25,9 @@ Clique sur l’icône **À traiter** pour ouvrir **Mes ressources** dans le pann
 
 Coche les ressources à ranger, puis clique sur **Proposer un classement**. Smart Organizer cherche des collections par sujet et propose des dossiers par type de ressource lorsque nécessaire. Examine la hiérarchie et les déplacements, accepte les suggestions qui te conviennent, puis clique sur **Appliquer les changements approuvés**.
 
-Depuis le panneau latéral, ouvre **Bibliothèque** pour accéder à la gestion complète, aux favoris et aux archives. **Inbox · Non classées** regroupe les ressources sans collection, quel que soit leur statut de traitement. Le chemin cliquable au-dessus de la liste permet de remonter dans l’arborescence.
+Si une analyse IA propose un chemin de collection, **Appliquer ce classement** crée les dossiers manquants et y range la fiche. Le classement d’une sélection peut aussi reprendre ce chemin dans son aperçu.
+
+Depuis le panneau latéral, ouvre **Bibliothèque** pour accéder aux collections, aux favoris et aux archives. **Sans collection** regroupe les ressources qui n’ont pas encore de dossier. Le chemin cliquable au-dessus de la liste permet de remonter dans l’arborescence.
 
 - Crée une collection ou une sous-collection et choisis son nom, sa description, sa couleur, son icône et son ordre. Le menu **Actions** permet de la modifier, de la déplacer, de la fusionner ou de la supprimer.
 - À la suppression d’une collection, choisis où déplacer ses ressources et ses sous-collections. Lors d’une fusion, l’aperçu indique le nombre d’éléments concernés et demande un nouveau nom pour chaque sous-collection en conflit.
@@ -36,7 +38,7 @@ Les filtres de la bibliothèque se combinent avec la collection et ses descendan
 
 ## Tableau de bord et recherche locale
 
-Clique sur **Bibliothèque** dans le panneau latéral. La **Vue d’ensemble** affiche les statistiques de tes fiches, leur progression et les derniers ajouts et consultations. Clique sur le titre d’une ressource pour ouvrir ses détails ou la modifier.
+Clique sur le titre d’une ressource pour ouvrir ses détails ou la modifier. Déplie **Filtres et affichage** pour régler le tri et la présentation. Les actions groupées s’affichent après la sélection d’une ressource. Le menu **Outils** donne accès à la **Vue d’ensemble**, à Smart Organizer, à l’assistant IA et aux paramètres.
 
 - La recherche classe les correspondances exactes devant les approximations. Elle indexe le titre, le titre original, la description, le résumé, les notes, l’URL, le domaine, le chemin de collection, les tags et les concepts clés. Une requête peut combiner des mots présents dans plusieurs champs. Le moteur ignore la casse et les accents, et tolère une faute d’édition ou une permutation adjacente sur les mots d’au moins quatre caractères.
 - Les filtres actifs sont retirables individuellement. **Enregistrer** dans **Vues enregistrées** mémorise la section, les filtres et le tri. Les nouvelles fiches qui correspondent aux critères apparaissent automatiquement.
