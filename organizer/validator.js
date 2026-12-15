@@ -37,7 +37,17 @@ function validateOperations(plan, state, ops) {
       )
         fail();
       for (const r of s.resources.filter(uses)) claim(r.id + ":" + source);
-    } else if (type === "CREATE_COLLECTION") claim("new:" + source + ":" + normalizedName(target));
+    } else if (type === "CREATE_COLLECTION" || type === "CREATE_COLLECTION_WITH_RESOURCES") {
+      claim("new:" + source + ":" + normalizedName(target));
+      if (type === "CREATE_COLLECTION_WITH_RESOURCES") {
+        if (!op.resourceIds.length || source !== null) fail();
+        for (const id of op.resourceIds) {
+          const card = cards.get(id);
+          if (!card || (plan.options.preserveClasses && card.collectionId) || merged.has(card.collectionId)) fail();
+          claim(id + ":MOVE_RESOURCE");
+        }
+      }
+    }
     else if (type.endsWith("_COLLECTION")) claim("collection:" + source);
     else {
       const r = cards.get(source);

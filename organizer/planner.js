@@ -56,6 +56,34 @@ function organizationPlan(snapshot, options) {
   return plan;
 }
 
+async function planSelectedCollections(options, ids, signal, progress) {
+  const start = performance.now();
+  const snapshot = await librarySnapshot(options, signal, (i, n) => progress("Inventaire · " + i + " / " + n));
+  const plan = organizationPlan(snapshot, options);
+  const {issues} = optimizeCatalog(snapshot, options, plan.propose, ids);
+  plan.operations = plan.operations.filter(op => op.type === "MOVE_RESOURCE");
+  const placed = new Set(plan.operations.map(op => op.source));
+  const candidates = snapshot.resources.filter(card =>
+    ids.has(card.id) && !placed.has(card.id) && (!card.collectionId || !options.preserveClasses) &&
+    card.decisions.collection !== "rejected");
+  const groups = Map.groupBy(candidates, card => resourceTypes[card.type][0]);
+  for (const [label, cards] of groups) {
+    const name = label === "Autre" ? "Documents à classer" : label;
+    const existing = snapshot.collections.find(collection =>
+      !collection.parentId && normalizedName(collection.name) === normalizedName(name));
+    if (existing) {
+      for (const card of cards) {
+        if (card.collectionId !== existing.id) plan.propose("MOVE_RESOURCE", card.id, existing.id, "Type de ressource · " + label);
+      }
+    } else {
+      const op = plan.propose("CREATE_COLLECTION_WITH_RESOURCES", null, name, "Type de ressource · " + label);
+      op.resourceIds = cards.map(card => card.id);
+    }
+  }
+  signal.throwIfAborted();
+  return Object.assign(plan, {groups: [], relationships: [], issues, localMs: performance.now() - start});
+}
+
 async function analyzeOrganizer(
   settings = {},
   signal = new AbortController().signal,

@@ -91,9 +91,13 @@ summary:hover, .resource:hover { background: var(--hover); }
 .count { margin-inline-start: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .folder-content { margin: 3px 0 3px 10px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
 .links { margin: 0; padding: 0; list-style: none; }
+.resource-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
+.resource-check { width: 16px; height: 16px; margin: 12px auto; accent-color: var(--accent); cursor: pointer; }
 .resource { display: block; padding-block: 10px; text-decoration: none; }
 .resource:hover { text-decoration: underline; text-underline-offset: 3px; }
 .location { display: block; color: var(--muted); font-size: 12px; }
+footer .actions + .actions { margin-top: 6px; }
+#selection-count { color: var(--muted); font-size: 12px; }
 
 footer { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--raised); }
 #capture-status { margin: 0 0 6px; color: var(--muted); font-size: 12px; }

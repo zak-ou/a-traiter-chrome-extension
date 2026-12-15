@@ -3,7 +3,10 @@ const panelResources = document.getElementById("resources");
 const panelStatus = document.getElementById("status");
 const captureButton = document.getElementById("capture");
 const captureStatus = document.getElementById("capture-status");
+const classifyButton = document.getElementById("classify");
+const selectionCount = document.getElementById("selection-count");
 const openFolders = new Set();
+const panelSelection = new Set();
 let panelState;
 let panelIndex;
 let capturePaused;
@@ -20,8 +23,17 @@ function panelElement(tag, className, text = "") {
 function resourceList(cards, showPath = false) {
   const list = panelElement("ul", "links");
   for (const card of cards) {
-    const row = panelElement("li", "");
+    const row = panelElement("li", "resource-row");
     const title = card.title || card.link || "Ressource sans titre";
+    const check = panelElement("input", "resource-check");
+    check.type = "checkbox";
+    check.checked = panelSelection.has(card.id);
+    check.setAttribute("aria-label", "Sélectionner " + title);
+    check.addEventListener("change", () => {
+      if (check.checked) panelSelection.add(card.id);
+      else panelSelection.delete(card.id);
+      updatePanelSelection();
+    });
     const link = panelElement("a", "resource", title);
     link.href = isWebLink(card.link) ? card.link
       : "library.html#" + new URLSearchParams({resource: card.id});
@@ -31,11 +43,28 @@ function resourceList(cards, showPath = false) {
       const path = pathTo(panelState.collections, card.collectionId).map(item => item.name).join(" / ");
       link.append(panelElement("span", "location", path || "Sans collection"));
     }
-    row.append(link);
+    row.append(check, link);
     list.append(row);
   }
   return list;
 }
+
+function updatePanelSelection() {
+  const count = panelSelection.size;
+  classifyButton.disabled = count === 0;
+  selectionCount.textContent = count ? `${count} sélectionnée${count > 1 ? "s" : ""}` : "";
+}
+
+classifyButton.addEventListener("click", async () => {
+  const params = new URLSearchParams();
+  for (const id of panelSelection) params.append("classify", id);
+  try {
+    await chrome.tabs.create({url: "library.html#" + params});
+  } catch {
+    captureStatus.hidden = false;
+    captureStatus.textContent = "Impossible d’ouvrir l’aperçu du classement.";
+  }
+});
 
 function folderRow({id, name, children}, grouped) {
   const cards = grouped.get(id) || [];
@@ -95,6 +124,9 @@ async function refreshPanel() {
     const state = await readLibrary(entries);
     if (revision !== panelRevision) return;
     panelState = state;
+    const ids = new Set(state.resources.map(card => card.id));
+    for (const id of panelSelection) if (!ids.has(id)) panelSelection.delete(id);
+    updatePanelSelection();
     panelIndex = buildSearchIndex(state);
     capturePaused = entries[capturePausedKey] === true;
     updateCaptureButton();

@@ -25,6 +25,7 @@
     captures = [];
   const picked = new Set(),
     selected = new Set();
+  let classificationIds = null;
   function node(parent, tag, text = "") {
     const x = document.createElement(tag);
     x.textContent = text;
@@ -120,7 +121,7 @@
       settings = draft;
       plan = null;
       status.textContent = "Paramètres enregistrés. Lance une nouvelle analyse.";
-      go(0);
+      go(classificationIds ? 6 : 0);
     });
   }
   async function analyze(ids) {
@@ -130,7 +131,7 @@
       return;
     }
     if (
-      settings.ai &&
+      !classificationIds && settings.ai &&
       !confirm(
         "Envoyer à Groq les titres et libellés des candidats" +
           (settings.notes ? " et des extraits de notes personnelles" : "") +
@@ -145,11 +146,14 @@
     el("org-start").disabled = true;
     el("org-stop").hidden = false;
     try {
-      plan = await analyzeOrganizer(settings, controller.signal, (msg) => (status.textContent = msg), ids);
+      const progress = msg => (status.textContent = msg);
+      plan = classificationIds
+        ? await planSelectedCollections(settings, classificationIds, controller.signal, progress)
+        : await analyzeOrganizer(settings, controller.signal, progress, ids);
       selected.clear();
       picked.clear();
       status.textContent = plan.warning || "Analyse terminée. Aucun changement appliqué.";
-      go(ids ? 6 : 0);
+      go(classificationIds || ids ? 6 : 0);
     } catch (e) {
       status.textContent = controller.signal.aborted ? "Analyse annulée." : e.message;
     } finally {
@@ -164,6 +168,7 @@
     ASSIGN_TAG: "Ajouter le tag",
     REMOVE_TAG: "Retirer le tag",
     CREATE_COLLECTION: "Créer la collection",
+    CREATE_COLLECTION_WITH_RESOURCES: "Créer la collection et y ranger les fiches",
     MOVE_COLLECTION: "Déplacer la collection",
     RENAME_COLLECTION: "Renommer",
     MERGE_COLLECTIONS: "Fusionner les collections",
@@ -224,7 +229,8 @@
       node(
         out,
         "p",
-        "Lance une analyse pour examiner les doublons, les fiches à classer et les changements proposés.",
+        classificationIds ? "Analyse la sélection pour voir les collections et les déplacements proposés."
+          : "Lance une analyse pour examiner les doublons, les fiches à classer et les changements proposés.",
       );
       if (captures.length)
         node(
@@ -252,6 +258,12 @@
       for (const text of [a, b]) node(grid, "pre", text);
     };
     function explain(op) {
+      if (op.type === "CREATE_COLLECTION_WITH_RESOURCES") {
+        return [op.resourceIds.map(id => {
+          const card = cards.get(id);
+          return card.title + " · " + path(card.collectionId);
+        }).join("\n"), names[op.type] + " → " + op.target];
+      }
       const r = cards.get(op.source);
       const isTag = op.type.includes("TAG");
       const start = r
@@ -422,7 +434,7 @@
       const proposed = structuredClone(s.collections);
       for (const op of all.filter((o) => o.status !== "REJECTED")) {
         const c = proposed.find((x) => x.id === op.source);
-        if (op.type === "CREATE_COLLECTION")
+        if (op.type === "CREATE_COLLECTION" || op.type === "CREATE_COLLECTION_WITH_RESOURCES")
           proposed.push({ id: op.id, name: op.target, parentId: op.source });
         if (op.type === "RENAME_COLLECTION" && c) c.name = op.target;
         if (op.type === "MOVE_COLLECTION" && c) c.parentId = op.target;
@@ -432,6 +444,7 @@
         }
       }
       const tree = node(out, "details");
+      tree.open = Boolean(classificationIds);
       node(tree, "summary", "Hiérarchie actuelle et proposée (hors refus)");
       pair(
         tree,
@@ -518,7 +531,7 @@
             draw();
           }
         };
-        if (["CREATE_COLLECTION", "RENAME_COLLECTION", "ADD_SUMMARY"].includes(op.type))
+        if (["CREATE_COLLECTION", "CREATE_COLLECTION_WITH_RESOURCES", "RENAME_COLLECTION", "ADD_SUMMARY"].includes(op.type))
           button(row, "Modifier", () => edit(prompt("Nouvelle valeur", op.target)));
         else if (op.type !== "MARK_DUPLICATE") {
           const choices = op.type.includes("TAG")
@@ -542,14 +555,35 @@
     }
   }
   tabs.forEach((label, i) => button(el("org-nav"), label, () => go(i)));
-  el("open-organizer").onclick = async () => {
+  async function openOrganizer(ids = null) {
+    if (dialog.open || busy) return;
     const data = await chrome.storage.local.get(["org:settings", "org:capture", orgHistoryKey]);
+    if (dialog.open || busy) return;
     settings = { ...organizerDefaults, ...data["org:settings"] };
     history = data[orgHistoryKey] || [];
     captures = data["org:capture"] || [];
+    if (ids || classificationIds) {
+      plan = null;
+      status.textContent = "";
+      picked.clear();
+      selected.clear();
+    }
+    classificationIds = ids;
+    el("org-start").textContent = ids ? `Analyser la sélection (${ids.size})` : "Analyser ma bibliothèque";
+    [...el("org-nav").children].forEach((button, i) => { button.hidden = Boolean(ids && i < 6); });
     dialog.showModal();
-    draw();
-  };
+    if (ids) {
+      go(6);
+      await analyze(ids);
+    } else if (tab === 6 || tab === 7 || tab === 8) go(0);
+    else draw();
+  }
+  el("open-organizer").onclick = () => openOrganizer();
+  const incoming = new URLSearchParams(location.hash.slice(1)).getAll("classify").filter(Boolean);
+  if (incoming.length) {
+    window.history.replaceState(null, "", location.pathname + location.search);
+    openOrganizer(new Set(incoming)).catch(error => { status.textContent = error.message; });
+  }
   el("org-start").onclick = () => analyze();
   el("org-stop").onclick = () => controller?.abort();
   el("org-close").onclick = () => dialog.close();
