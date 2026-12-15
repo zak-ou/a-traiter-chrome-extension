@@ -70,6 +70,16 @@ async function waitFor(session,expression) {
   assert.equal(await evaluate(popup,"chrome.permissions.getAll().then(p=>(p.origins||[]).includes('https://api.groq.com/*'))"),false);
   const library=await tab(base+"library.html");
   await waitFor(library,"document.getElementById('library-message')?.textContent === ''");
+  assert.equal(await evaluate(library,"document.querySelector('#view-title').textContent"),"Toutes les ressources");
+  assert.equal(await evaluate(library,"document.querySelector('.browse-options').open"),false);
+  assert.equal(await evaluate(library,"document.querySelector('#library-tools').open"),false);
+  assert.equal(await evaluate(library,"document.querySelector('#selection-actions').hidden"),true);
+  await evaluate(library,`(() => {
+    document.querySelector("#library-tools > summary").click();
+    document.getElementById("open-palette").click();
+  })()`);
+  assert.equal(await evaluate(library,"document.querySelector('#command-palette').open && !document.querySelector('#library-tools').open"),true);
+  await evaluate(library,"document.querySelector('#command-palette').close()");
   const panel=await tab(base+"side-panel.html");
   await waitFor(panel,"document.getElementById('status')?.textContent.includes('Aucune ressource')");
   assert.equal(await evaluate(panel,"chrome.sidePanel.getOptions({}).then(options => options.path)"),"side-panel.html");
@@ -81,6 +91,15 @@ async function waitFor(session,expression) {
   ]})`);
   assert.equal(created.ok,true);
   assert.equal(created.items[2].duplicate,true);
+  await waitFor(library,"document.querySelector('#library-resources input[type=checkbox]')");
+  assert.deepEqual(await evaluate(library,`(() => {
+    const first = document.querySelector("#library-resources input[type=checkbox]");
+    const actions = document.querySelector("#selection-actions");
+    first.click();
+    const showsActions = !actions.hidden;
+    first.click();
+    return {showsActions, hidesActions: actions.hidden};
+  })()`),{showsActions:true,hidesActions:true});
   await waitFor(popup,"document.querySelectorAll('#recent li').length===2");
   await waitFor(panel,"document.querySelector('.folder-name')?.textContent === 'Sans collection'");
   assert.equal(await evaluate(panel,`(() => {
@@ -109,6 +128,18 @@ async function waitFor(session,expression) {
   })()`);
   assert.equal(await evaluate(panel,"document.querySelector('.folder .folder .folder-name').textContent"),"Références");
   assert.equal(await evaluate(panel,"document.querySelector('.folder .count').textContent"),"(1)");
+  await evaluate(library,`(async () => {
+    const state = await readLibrary();
+    const card = state.resources.find(item => item.title === "Extensions Chrome");
+    await chrome.storage.local.set({[analysisPrefix + card.id]: {
+      resourceId: card.id,
+      result: {
+        id: "panel-ai-fixture", promptVersion: analysisPromptVersion,
+        sourceFingerprint: await analysisHash([analysisMetadata(card), card.extractedContent || ""]),
+        analysis: {suggestedCollection:{proposedPath:["Études","Navigateurs","Extensions"]}}
+      }
+    }});
+  })()`);
   const knownTargets=new Set((await send("Target.getTargets")).targetInfos.map(target=>target.targetId));
   await evaluate(panel,`(() => {
     document.querySelector('input[aria-label="Sélectionner Extensions Chrome"]').click();
@@ -123,6 +154,7 @@ async function waitFor(session,expression) {
   assert.ok(classificationTarget,"Le panneau ouvre l’aperçu de la sélection");
   const {sessionId:classification}=await send("Target.attachToTarget",{targetId:classificationTarget.targetId,flatten:true});
   await waitFor(classification,"document.querySelector('#organizer').open && document.querySelector('#org-results').textContent.includes('Créer la collection et y ranger les fiches')");
+  assert.ok(await evaluate(classification,"document.querySelector('#org-results details').textContent.includes('Études / Navigateurs / Extensions')"));
   const placement=`readLibrary().then(state => Object.fromEntries(state.resources.map(card => [card.title, card.collectionId])))`;
   assert.equal((await evaluate(classification,placement))["Extensions Chrome"],null);
   await evaluate(classification,`(() => {
@@ -134,6 +166,10 @@ async function waitFor(session,expression) {
   await waitFor(classification,"document.querySelector('#org-status').textContent === 'Changements appliqués.'");
   const classified=await evaluate(classification,placement);
   assert.ok(classified["Extensions Chrome"]);
+  assert.equal(await evaluate(classification,`readLibrary().then(state => {
+    const card = state.resources.find(item => item.title === "Extensions Chrome");
+    return pathTo(state.collections, card.collectionId).map(item => item.name).join(" / ");
+  })`),"Études / Navigateurs / Extensions");
   assert.equal(classified["JavaScript · MDN"],"panel-child");
   const legacy=await evaluate(library,`(async()=>{
     await chrome.storage.local.set({"card:legacy-demo":{id:"legacy-demo",title:"Guide Web",link:"https://example.com/",
