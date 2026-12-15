@@ -14,6 +14,11 @@ const restrictLibraryStorage = () => chrome.storage.local.setAccessLevel({access
   .catch(() => console.error("Protection du stockage local indisponible."));
 restrictLibraryStorage();
 
+chrome.action.onClicked.addListener(tab => {
+  chrome.sidePanel.open({windowId: tab.windowId})
+    .catch(error => console.error("Impossible d’ouvrir le panneau latéral.", error));
+});
+
 function updateSelectionMenu(paused) {
   for (const id of [selectionMenuId, linkMenuId, pageMenuId]) chrome.contextMenus.update(id, { visible: !paused }, () => {
     if (chrome.runtime.lastError) {
@@ -136,7 +141,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "CAPTURE_LINKS" && sender.id === chrome.runtime.id &&
-      (sender.frameId ?? 0) === 0 && ["popup.html", "library.html"].some(page => sender.url === chrome.runtime.getURL(page))) {
+      (sender.frameId ?? 0) === 0 && ["popup.html", "library.html", "side-panel.html"].some(page => sender.url === chrome.runtime.getURL(page))) {
     if (!Array.isArray(message.links) || message.links.length > 200) {
       sendResponse({ok:false, error:"200 liens maximum par lot."});
       return;

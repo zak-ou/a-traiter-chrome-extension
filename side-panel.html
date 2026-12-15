@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>À traiter · Ressources</title>
+  <link rel="stylesheet" href="side-panel.css">
+  <script src="card-storage.js" defer></script>
+  <script src="resource-manager.js" defer></script>
+  <script src="library-store.js" defer></script>
+  <script src="search-engine.js" defer></script>
+  <script src="preferences.js" defer></script>
+  <script src="metadata-extractor.js" defer></script>
+  <script src="side-panel.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="heading">
+      <h1>Mes ressources</h1>
+      <a href="library.html" target="_blank" rel="noopener">Bibliothèque</a>
+    </div>
+    <input id="search" type="search" aria-label="Rechercher dans les ressources" placeholder="Rechercher une ressource…" autocomplete="off">
+  </header>
+  <main>
+    <p id="status" role="status">Chargement des ressources…</p>
+    <div id="resources"></div>
+  </main>
+  <footer>
+    <p id="capture-status" role="status" hidden></p>
+    <div class="actions">
+      <button id="capture" type="button" disabled>+ Ajouter l’onglet</button>
+      <a href="popup.html" target="_blank" rel="noopener">Importer des liens</a>
+    </div>
+  </footer>
+</body>
+</html>
