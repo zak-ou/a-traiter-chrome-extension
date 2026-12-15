@@ -73,6 +73,7 @@ async function waitFor(session,expression) {
   const panel=await tab(base+"side-panel.html");
   await waitFor(panel,"document.getElementById('status')?.textContent.includes('Aucune ressource')");
   assert.equal(await evaluate(panel,"chrome.sidePanel.getOptions({}).then(options => options.path)"),"side-panel.html");
+  await waitFor(panel,"chrome.sidePanel.getPanelBehavior().then(options => options.openPanelOnActionClick)");
   const created=await evaluate(popup,`chrome.runtime.sendMessage({type:"CAPTURE_LINKS",links:[
     {url:"https://developer.chrome.com/docs/extensions/",source:"PASTED_URL",pageMetadata:{title:"Extensions Chrome"}},
     {url:"https://developer.mozilla.org/fr/docs/Web/JavaScript",source:"MULTIPLE_URLS",pageMetadata:{title:"JavaScript · MDN"}},
@@ -108,6 +109,32 @@ async function waitFor(session,expression) {
   })()`);
   assert.equal(await evaluate(panel,"document.querySelector('.folder .folder .folder-name').textContent"),"Références");
   assert.equal(await evaluate(panel,"document.querySelector('.folder .count').textContent"),"(1)");
+  const knownTargets=new Set((await send("Target.getTargets")).targetInfos.map(target=>target.targetId));
+  await evaluate(panel,`(() => {
+    document.querySelector('input[aria-label="Sélectionner Extensions Chrome"]').click();
+    document.getElementById("classify").click();
+  })()`);
+  let classificationTarget;
+  for(let i=0;i<60 && !classificationTarget;i++){
+    const {targetInfos}=await send("Target.getTargets");
+    classificationTarget=targetInfos.find(target=>!knownTargets.has(target.targetId) && target.url.startsWith(base+"library.html"));
+    if(!classificationTarget) await delay(80);
+  }
+  assert.ok(classificationTarget,"Le panneau ouvre l’aperçu de la sélection");
+  const {sessionId:classification}=await send("Target.attachToTarget",{targetId:classificationTarget.targetId,flatten:true});
+  await waitFor(classification,"document.querySelector('#organizer').open && document.querySelector('#org-results').textContent.includes('Créer la collection et y ranger les fiches')");
+  const placement=`readLibrary().then(state => Object.fromEntries(state.resources.map(card => [card.title, card.collectionId])))`;
+  assert.equal((await evaluate(classification,placement))["Extensions Chrome"],null);
+  await evaluate(classification,`(() => {
+    window.confirm = () => true;
+    const buttons = () => [...document.querySelectorAll("#org-results button")];
+    buttons().find(button => button.textContent === "Accepter tout").click();
+    buttons().find(button => button.textContent === "Appliquer les changements approuvés").click();
+  })()`);
+  await waitFor(classification,"document.querySelector('#org-status').textContent === 'Changements appliqués.'");
+  const classified=await evaluate(classification,placement);
+  assert.ok(classified["Extensions Chrome"]);
+  assert.equal(classified["JavaScript · MDN"],"panel-child");
   const legacy=await evaluate(library,`(async()=>{
     await chrome.storage.local.set({"card:legacy-demo":{id:"legacy-demo",title:"Guide Web",link:"https://example.com/",
       note:"Exemple de note",createdAt:100,tags:["Web"],status:"done"}});
