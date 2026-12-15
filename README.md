@@ -21,7 +21,9 @@ Après une modification du code, clique sur **Recharger** dans `chrome://extensi
 
 ## Collections et tags
 
-Depuis le popup, ouvre **Bibliothèque** pour naviguer entre toutes les ressources, les fiches non classées, les favoris et les archives. **Inbox · Non classées** regroupe les ressources sans collection, quel que soit leur statut de traitement. Le chemin cliquable au-dessus de la liste permet de remonter dans l’arborescence.
+Clique sur l’icône **À traiter** pour ouvrir **Mes ressources** dans le panneau latéral de Chrome. Déplie les collections pour parcourir leurs sous-dossiers et leurs liens. La recherche retrouve les ressources par titre, URL, tag, note ou nom de collection. **Ajouter l’onglet** enregistre la page active et **Importer des liens** ouvre les outils d’import.
+
+Depuis le panneau latéral, ouvre **Bibliothèque** pour accéder à la gestion complète, aux favoris et aux archives. **Inbox · Non classées** regroupe les ressources sans collection, quel que soit leur statut de traitement. Le chemin cliquable au-dessus de la liste permet de remonter dans l’arborescence.
 
 - Crée une collection ou une sous-collection et choisis son nom, sa description, sa couleur, son icône et son ordre. Le menu **Actions** permet de la modifier, de la déplacer, de la fusionner ou de la supprimer.
 - À la suppression d’une collection, choisis où déplacer ses ressources et ses sous-collections. Lors d’une fusion, l’aperçu indique le nombre d’éléments concernés et demande un nouveau nom pour chaque sous-collection en conflit.
@@ -32,7 +34,7 @@ Les filtres de la bibliothèque se combinent avec la collection et ses descendan
 
 ## Tableau de bord et recherche locale
 
-Clique sur **Ouvrir ma bibliothèque** dans le popup. L’extension réactive l’onglet de bibliothèque existant lorsqu’il est ouvert. La **Vue d’ensemble** affiche les statistiques de tes fiches, leur progression et les derniers ajouts et consultations. Clique sur le titre d’une ressource pour ouvrir ses détails ou la modifier.
+Clique sur **Bibliothèque** dans le panneau latéral. La **Vue d’ensemble** affiche les statistiques de tes fiches, leur progression et les derniers ajouts et consultations. Clique sur le titre d’une ressource pour ouvrir ses détails ou la modifier.
 
 - La recherche classe les correspondances exactes devant les approximations. Elle indexe le titre, le titre original, la description, le résumé, les notes, l’URL, le domaine, le chemin de collection, les tags et les concepts clés. Une requête peut combiner des mots présents dans plusieurs champs. Le moteur ignore la casse et les accents, et tolère une faute d’édition ou une permutation adjacente sur les mots d’au moins quatre caractères.
 - Les filtres actifs sont retirables individuellement. **Enregistrer** dans **Vues enregistrées** mémorise la section, les filtres et le tri. Les nouvelles fiches qui correspondent aux critères apparaissent automatiquement.
@@ -104,7 +106,7 @@ Les tests automatisés utilisent des réponses simulées et n’exigent aucune c
 - **Gestion complète des fiches** : créer, modifier, passer entre les statuts *À traiter* et *Traité*, et supprimer avec boîte de confirmation.
 - **Types de fiches** : `Notion`, `Bug`, `Lien`, `Idée` et `Autre`, avec badges colorés dans la liste.
 - **Recherche et filtres** : recherche instantanée (insensible à la casse et aux accents) sur le titre, la note et le lien, combinée à un filtre par type et aux onglets `À traiter` et `Archives` avec compteurs.
-- **Capture de la page active** ouvre le flux d’enregistrement direct depuis le popup.
+- **Ajouter l’onglet** enregistre la page active depuis le panneau latéral.
 - **Capture directe du texte sélectionné** (pages `http://*/*` et `https://*/*`) :
   - **Bouton flottant `+ À traiter`** qui apparaît près de la sélection sur la page pour enregistrer en un clic.
   - **Menu contextuel** au clic droit : *Ajouter à « À traiter »*.
