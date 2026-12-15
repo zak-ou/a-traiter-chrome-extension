@@ -14,10 +14,8 @@ const restrictLibraryStorage = () => chrome.storage.local.setAccessLevel({access
   .catch(() => console.error("Protection du stockage local indisponible."));
 restrictLibraryStorage();
 
-chrome.action.onClicked.addListener(tab => {
-  chrome.sidePanel.open({windowId: tab.windowId})
-    .catch(error => console.error("Impossible d’ouvrir le panneau latéral.", error));
-});
+chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true})
+  .catch(error => console.error("Impossible de configurer le panneau latéral.", error));
 
 function updateSelectionMenu(paused) {
   for (const id of [selectionMenuId, linkMenuId, pageMenuId]) chrome.contextMenus.update(id, { visible: !paused }, () => {
