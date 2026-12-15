@@ -1,7 +1,7 @@
 const preferencesKey = "library:preferences";
 const savedViewsKey = "library:saved-views";
 const defaultPreferences = {
-  theme: "system", density: "comfortable", layout: "list", home: "overview",
+  theme: "system", density: "comfortable", layout: "list", home: "all",
   sortField: "relevance", sortDirection: "desc", captureType: "", captureStatus: "INBOX", captureCollection: null
 };
 

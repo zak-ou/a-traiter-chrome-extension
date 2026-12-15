@@ -42,28 +42,38 @@
   <header class="dashboard-header">
     <button type="button" id="sidebar-toggle" aria-controls="library-sidebar" aria-expanded="true">Navigation</button>
     <h1>Bibliothèque</h1>
-    <label class="global-search">Rechercher<input id="query" type="search" placeholder="Titre, note, collection ou tag"></label>
-    <button type="button" id="open-palette" aria-keyshortcuts="Control+k Meta+k">Commandes <kbd>Ctrl K</kbd></button>
+    <div class="global-search">
+      <input id="query" type="search" aria-label="Rechercher dans la bibliothèque" placeholder="Rechercher une ressource…">
+    </div>
     <button type="button" id="new-resource" class="btn-primary">Ajouter un lien</button>
+    <details id="library-tools" class="library-tools">
+      <summary>Outils</summary>
+      <div class="tools-panel">
+        <button type="button" id="open-organizer">Smart Organizer</button>
+        <button type="button" id="open-agent">Assistant IA</button>
+        <button type="button" id="open-palette" aria-keyshortcuts="Control+k Meta+k">Commandes <kbd>Ctrl K</kbd></button>
+        <nav id="library-extra-nav" aria-label="Autres vues"></nav>
+      </div>
+    </details>
   </header>
   <div class="library-layout">
     <aside id="library-sidebar" aria-label="Navigation de la bibliothèque">
-      <button id="open-agent">Assistant IA</button>
-      <button id="open-organizer">Smart Organizer</button>
       <nav id="library-nav" aria-label="Vues"></nav>
       <section aria-labelledby="collections-heading">
         <div class="section-line"><h2 id="collections-heading">Collections</h2><button type="button" id="new-collection">Créer</button></div>
         <div id="collection-tree"></div>
       </section>
-      <section aria-labelledby="saved-heading">
-        <div class="section-line"><h2 id="saved-heading">Vues enregistrées</h2><button type="button" id="save-view">Enregistrer</button></div>
+      <details class="sidebar-disclosure">
+        <summary>Vues enregistrées</summary>
+        <button type="button" id="save-view">Enregistrer cette vue</button>
         <div id="saved-views"></div>
-      </section>
-      <section aria-labelledby="tags-heading">
-        <div class="section-line"><h2 id="tags-heading">Tags</h2><button type="button" id="new-tag">Créer</button></div>
+      </details>
+      <details class="sidebar-disclosure">
+        <summary>Tags</summary>
+        <button type="button" id="new-tag">Créer un tag</button>
         <input id="tag-search" type="search" aria-label="Rechercher des tags" placeholder="Rechercher des tags">
         <div id="tag-list"></div>
-      </section>
+      </details>
     </aside>
     <main>
       <nav id="breadcrumbs" aria-label="Fil d’Ariane"></nav>
@@ -124,6 +134,8 @@
         <div id="directory-tags"></div>
       </section>
       <div id="resource-browser">
+      <details class="browse-options">
+        <summary>Filtres et affichage</summary>
       <div class="library-filters">
         <label>Type<select id="kind"><option value="">Tous</option></select></label>
         <label>Statut<select id="state"><option value="">Tous</option></select></label>
@@ -146,15 +158,18 @@
           <label>Consultation depuis<input id="viewed-filter" type="date"></label>
         </details>
       </div>
-      <div id="active-filters" aria-label="Filtres actifs"></div>
-      <div class="result-toolbar">
-        <p id="result-count" role="status"></p>
+      <div class="browse-sort">
         <label>Trier par <select id="sort-field"></select></label>
         <label>Ordre <select id="sort-direction"><option value="desc">Décroissant</option><option value="asc">Croissant</option></select></label>
         <label>Affichage <select id="layout-mode"><option value="list">Liste</option><option value="grid">Grille</option><option value="table">Tableau</option></select></label>
       </div>
-      <div class="selection-bar">
-        <label class="check"><input type="checkbox" id="all-resources"> Tous les résultats filtrés</label>
+      </details>
+      <div id="active-filters" aria-label="Filtres actifs"></div>
+      <div class="result-toolbar">
+        <p id="result-count" role="status"></p>
+        <label class="check" id="select-all-row" hidden><input type="checkbox" id="all-resources"> Tout sélectionner</label>
+      </div>
+      <div class="selection-bar" id="selection-actions" hidden>
         <button id="bulk-edit" type="button" disabled>Actions groupées</button>
         <button id="bulk-ask" type="button" disabled>Interroger l’assistant</button>
         <button id="bulk-analyze" type="button" disabled>Analyser avec l’IA</button>

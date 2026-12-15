@@ -332,7 +332,7 @@ function setupCommandPalette() {
         ["Ajouter une ressource", () => editResource()], ["Créer une collection", () => editCollection(null)]
       ].filter(([label]) => normalizeSearch(label).includes(text))],
       ["Ressources", searchResources(query.value, { state: libraryState, index: librarySearchIndex }).slice(0, 8)
-        .map(({ card }) => [card.title, () => openResourceDetails(card.id, byId("open-palette"))])],
+        .map(({ card }) => [card.title, () => openResourceDetails(card.id, document.querySelector("#library-tools > summary"))])],
       ["Collections", libraryState.collections.map(item => [pathTo(libraryState.collections, item.id).map(part => part.name).join(" › "), item.id])
         .filter(([label]) => normalizeSearch(label).includes(text)).slice(0, 6).map(([label, id]) => [label, () => navigate("collection", id)])],
       ["Tags", libraryState.tags.filter(tag => tag.normalizedName.includes(text)).slice(0, 6).map(tag => [tag.name, () => navigate("tag", tag.id)])]

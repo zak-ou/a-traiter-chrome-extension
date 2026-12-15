@@ -115,18 +115,21 @@ function navigate(mode, id, reset = true) {
 }
 
 const viewLabels = {
-  overview: "Vue d’ensemble", inbox: "Inbox · Non classées", all: "Toutes les ressources",
+  overview: "Vue d’ensemble", inbox: "Sans collection", all: "Toutes les ressources",
   favorites: "Favoris", recent: "Ajouts récents", viewed: "Consultations récentes",
   tags: "Tags", archived: "Archives", settings: "Paramètres"
 };
 
 function renderNavigation() {
-  byId("library-nav").replaceChildren(...Object.entries(viewLabels).map(([mode, label]) => {
-    const item = button(label, () => navigate(mode));
+  const primary = ["all", "inbox", "favorites", "archived"];
+  const makeItem = mode => {
+    const item = button(viewLabels[mode], () => navigate(mode));
     if (libraryView.mode === mode) item.setAttribute("aria-current", "page");
     if (mode === "inbox") addDropTarget(item, null);
     return item;
-  }));
+  };
+  byId("library-nav").replaceChildren(...primary.map(makeItem));
+  byId("library-extra-nav").replaceChildren(...Object.keys(viewLabels).filter(mode => !primary.includes(mode)).map(makeItem));
   const path = libraryView.mode === "collection" ? pathTo(libraryState.collections, libraryView.id) : [];
   const tag = libraryView.mode === "tag" ? libraryState.tags.find(item => item.id === libraryView.id) : null;
   byId("view-title").textContent = path.at(-1)?.name || tag?.name || viewLabels[libraryView.mode] || viewLabels.all;
@@ -300,6 +303,8 @@ function updateSelection() {
   select.disabled = !visibleResources.length;
   select.checked = Boolean(count) && count === visibleResources.length;
   select.indeterminate = count > 0 && count < visibleResources.length;
+  byId("select-all-row").hidden = !visibleResources.length;
+  byId("selection-actions").hidden = count === 0;
   byId("bulk-edit").disabled = count === 0;
   byId("bulk-ask").disabled = count === 0;
   byId("bulk-analyze").disabled = count === 0 || Boolean(analysisBatch);
@@ -595,6 +600,21 @@ byId("sidebar-toggle").addEventListener("click", event => {
   sidebar.hidden = !sidebar.hidden;
   event.currentTarget.setAttribute("aria-expanded", String(!sidebar.hidden));
 });
+const libraryTools = byId("library-tools");
+libraryTools.addEventListener("click", event => {
+  if (!event.target.closest("button")) return;
+  libraryTools.open = false;
+  libraryTools.querySelector("summary").focus();
+}, {capture: true});
+libraryTools.addEventListener("keydown", event => {
+  if (event.key === "Escape" && libraryTools.open) {
+    libraryTools.open = false;
+    libraryTools.querySelector("summary").focus();
+  }
+});
+document.addEventListener("click", event => {
+  if (!libraryTools.contains(event.target)) libraryTools.open = false;
+});
 byId("previous-page").addEventListener("click", () => { resultsPage--; renderResources(); });
 byId("next-page").addEventListener("click", () => { resultsPage++; renderResources(); });
 byId("close-resource").addEventListener("click", () => closeResourceDetails());
@@ -630,7 +650,7 @@ Promise.all([readPreferences(), readSavedViews(), migrateLibraryTags()]).then(as
   byId("layout-mode").value = preferences.layout;
   byId("sort-field").value = preferences.sortField;
   byId("sort-direction").value = preferences.sortDirection;
-  libraryView = { mode: Object.hasOwn(viewLabels, preferences.home) ? preferences.home : "overview" };
+  libraryView = { mode: Object.hasOwn(viewLabels, preferences.home) ? preferences.home : "all" };
   await refreshLibrary();
   openLinkedResource();
 }).then(() => {
