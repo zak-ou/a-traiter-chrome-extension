@@ -332,17 +332,7 @@ async function reviewAnalysis(id, revision, changes, rejected) {
         const ids = value.map(name => (state.tags.find(tag => analysisName(tag.name) === analysisName(name)) || saveTagRecord(state, { name })).id);
         card.tagIds = [...new Set([...(card.tagIds || []), ...ids])];
       } else if (key === "collection") {
-        let parentId = null;
-        for (const name of value) {
-          let item = state.collections.find(entry => entry.parentId === parentId && normalizedName(entry.name) === normalizedName(name));
-          if (!item) {
-            item = { id: crypto.randomUUID(), name: cleanName(name), parentId, color: "#6366f1", icon: "folder",
-              description: "", sortOrder: 0, createdAt: Date.now(), updatedAt: Date.now() };
-            validateCollection(state.collections, item);
-            state.collections.push(item);
-          }
-          parentId = item.id;
-        }
+        const parentId = stageCollectionPath(state, value);
         if (parentId) card.collectionId = parentId;
       } else card[key] = value;
     }

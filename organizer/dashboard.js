@@ -152,7 +152,11 @@
         : await analyzeOrganizer(settings, controller.signal, progress, ids);
       selected.clear();
       picked.clear();
-      status.textContent = plan.warning || "Analyse terminée. Aucun changement appliqué.";
+      status.textContent = plan.warning || (classificationIds
+        ? plan.operations.length
+          ? "Examine le classement, accepte les suggestions, puis applique les changements approuvés."
+          : "Aucun déplacement proposé. Vérifie le classement actuel et la protection des collections dans les paramètres."
+        : "Analyse terminée. Aucun changement appliqué.");
       go(classificationIds || ids ? 6 : 0);
     } catch (e) {
       status.textContent = controller.signal.aborted ? "Analyse annulée." : e.message;
@@ -262,7 +266,7 @@
         return [op.resourceIds.map(id => {
           const card = cards.get(id);
           return card.title + " · " + path(card.collectionId);
-        }).join("\n"), names[op.type] + " → " + op.target];
+        }).join("\n"), names[op.type] + " → " + [...(op.parentPath || []), op.target].join(" / ")];
       }
       const r = cards.get(op.source);
       const isTag = op.type.includes("TAG");
@@ -431,11 +435,14 @@
           (all.length - accepted.length - plan.rejectedOperations.length) +
           " en attente. Confiance estimée, non calibrée.",
       );
-      const proposed = structuredClone(s.collections);
+      const preview = {collections: structuredClone(s.collections)};
       for (const op of all.filter((o) => o.status !== "REJECTED")) {
+        const proposed = preview.collections;
         const c = proposed.find((x) => x.id === op.source);
-        if (op.type === "CREATE_COLLECTION" || op.type === "CREATE_COLLECTION_WITH_RESOURCES")
+        if (op.type === "CREATE_COLLECTION")
           proposed.push({ id: op.id, name: op.target, parentId: op.source });
+        if (op.type === "CREATE_COLLECTION_WITH_RESOURCES")
+          stageCollectionPath(preview, [...(op.parentPath || []), op.target]);
         if (op.type === "RENAME_COLLECTION" && c) c.name = op.target;
         if (op.type === "MOVE_COLLECTION" && c) c.parentId = op.target;
         if (op.type === "MERGE_COLLECTIONS" && c) {
@@ -448,7 +455,7 @@
       node(tree, "summary", "Hiérarchie actuelle et proposée (hors refus)");
       pair(
         tree,
-        ...[s.collections, proposed].map((items) =>
+        ...[s.collections, preview.collections].map((items) =>
           items
             .map((c) => path(c.id, items))
             .sort()

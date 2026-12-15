@@ -61,22 +61,37 @@ async function planSelectedCollections(options, ids, signal, progress) {
   const snapshot = await librarySnapshot(options, signal, (i, n) => progress("Inventaire · " + i + " / " + n));
   const plan = organizationPlan(snapshot, options);
   const {issues} = optimizeCatalog(snapshot, options, plan.propose, ids);
-  plan.operations = plan.operations.filter(op => op.type === "MOVE_RESOURCE");
+  const aiPaths = new Map();
+  for (const card of snapshot.resources) {
+    const suggestion = card.analysis?.suggestedCollection;
+    if (!ids.has(card.id) || (card.collectionId && options.preserveClasses) ||
+        card.decisions.collection === "rejected" || !suggestion?.proposedPath?.length ||
+        snapshot.collections.some(collection => collection.id === suggestion.existingCollectionId)) continue;
+    aiPaths.set(card.id, suggestion.proposedPath);
+  }
+  plan.operations = plan.operations.filter(op => op.type === "MOVE_RESOURCE" && !aiPaths.has(op.source));
   const placed = new Set(plan.operations.map(op => op.source));
   const candidates = snapshot.resources.filter(card =>
     ids.has(card.id) && !placed.has(card.id) && (!card.collectionId || !options.preserveClasses) &&
     card.decisions.collection !== "rejected");
-  const groups = Map.groupBy(candidates, card => resourceTypes[card.type][0]);
-  for (const [label, cards] of groups) {
-    const name = label === "Autre" ? "Documents à classer" : label;
-    const existing = snapshot.collections.find(collection =>
-      !collection.parentId && normalizedName(collection.name) === normalizedName(name));
+  const pathFor = card => {
+    const label = resourceTypes[card.type][0];
+    return aiPaths.get(card.id) || [label === "Autre" ? "Documents à classer" : label];
+  };
+  const groups = Map.groupBy(candidates, card => JSON.stringify(pathFor(card).map(normalizedName)));
+  for (const cards of groups.values()) {
+    const path = pathFor(cards[0]);
+    const reason = cards.some(card => aiPaths.has(card.id)) ? "Chemin suggéré par l’analyse IA" : "Type de ressource";
+    const existing = path.reduce((parent, name) => parent === undefined ? undefined :
+      snapshot.collections.find(collection =>
+        collection.parentId === (parent?.id || null) && normalizedName(collection.name) === normalizedName(name)), null);
     if (existing) {
       for (const card of cards) {
-        if (card.collectionId !== existing.id) plan.propose("MOVE_RESOURCE", card.id, existing.id, "Type de ressource · " + label);
+        if (card.collectionId !== existing.id) plan.propose("MOVE_RESOURCE", card.id, existing.id, reason);
       }
     } else {
-      const op = plan.propose("CREATE_COLLECTION_WITH_RESOURCES", null, name, "Type de ressource · " + label);
+      const op = plan.propose("CREATE_COLLECTION_WITH_RESOURCES", null, path.at(-1), reason);
+      op.parentPath = path.slice(0, -1);
       op.resourceIds = cards.map(card => card.id);
     }
   }

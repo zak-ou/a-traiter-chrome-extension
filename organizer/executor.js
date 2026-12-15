@@ -10,8 +10,8 @@ function stageOrganization(state, affected, op) {
     case "CREATE_COLLECTION":
       return stageCollection(state, { name: target, parentId: source });
     case "CREATE_COLLECTION_WITH_RESOURCES": {
-      const collection = stageCollection(state, { name: target });
-      return stageResources(state, affected, op.resourceIds, { collectionId: collection.id });
+      const collectionId = stageCollectionPath(state, [...(op.parentPath || []), target]);
+      return stageResources(state, affected, op.resourceIds, { collectionId });
     }
     case "RENAME_COLLECTION":
       return stageCollection(state, { name: target }, source);

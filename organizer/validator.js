@@ -38,9 +38,11 @@ function validateOperations(plan, state, ops) {
         fail();
       for (const r of s.resources.filter(uses)) claim(r.id + ":" + source);
     } else if (type === "CREATE_COLLECTION" || type === "CREATE_COLLECTION_WITH_RESOURCES") {
-      claim("new:" + source + ":" + normalizedName(target));
+      const path = [...(op.parentPath || []), target];
+      claim("new:" + source + ":" + JSON.stringify(path.map(normalizedName)));
       if (type === "CREATE_COLLECTION_WITH_RESOURCES") {
-        if (!op.resourceIds.length || source !== null) fail();
+        if (!op.resourceIds.length || source !== null || path.length > 4 ||
+            path.some(name => typeof name !== "string" || !name.trim() || name.length > 120)) fail();
         for (const id of op.resourceIds) {
           const card = cards.get(id);
           if (!card || (plan.options.preserveClasses && card.collectionId) || merged.has(card.collectionId)) fail();

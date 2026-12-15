@@ -89,6 +89,22 @@ function addAnalysisReview(panel, id, result, card) {
   const { analysis, classification } = result;
   const form = element("form");
   const controls = new Map();
+  const feedback = element("p");
+  feedback.setAttribute("role", "status");
+  let saving = false;
+  async function saveReview(changes, rejected) {
+    if (saving) return;
+    saving = true;
+    feedback.textContent = "Enregistrement…";
+    try {
+      await askAIWorker("AI_REVIEW_ANALYSIS", { resourceId: id, revision: result.id, changes, rejected });
+      if (activeDetailsId === id) await showResourceAnalysis(id);
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      saving = false;
+    }
+  }
   const existingTags = classification.existingTagIds.map(id => libraryState.tags.find(tag => tag.id === id)?.name).filter(Boolean);
   const collectionPath = classification.collectionId ? pathTo(libraryState.collections, classification.collectionId).map(item => item.name) : [];
   const allTags = [...new Set([...existingTags, ...classification.newTagSuggestions])];
@@ -122,7 +138,9 @@ function addAnalysisReview(panel, id, result, card) {
     }
     const choice = choices([["keep", "Garder la fiche telle quelle"], ["accept", "Accepter"], ["reject", "Refuser"]]);
     const previous = result.decisions?.[key];
-    if (previous) row.append(element("p", previous === "accepted" ? "Déjà acceptée." : "Déjà refusée."));
+    if (previous) row.append(element("p", previous === "accepted"
+      ? key === "collection" ? "Classement appliqué." : "Déjà acceptée."
+      : "Déjà refusée."));
     if (key === "type") row.append(element("p", `Type actuel · ${resourceTypes[resourceType(card.type)][0]}`));
     if (key === "collection" && analysis.suggestedCollection.reason) row.append(element("p", analysis.suggestedCollection.reason));
     if (key === "tags") {
@@ -131,14 +149,20 @@ function addAnalysisReview(panel, id, result, card) {
     }
     if (key === "keyConcepts") for (const item of analysis.keyConcepts) row.append(element("p", `${item.name} · ${item.description}`));
     row.append(field(listFields.has(key) ? `${label} (un par ligne)` : label, input), field(`Décision · ${label}`, choice));
+    if (key === "collection") row.append(button("Appliquer ce classement", () => {
+      const path = input.value.split("\n").map(name => name.trim()).filter(Boolean);
+      if (!path.length) {
+        feedback.textContent = "Saisis au moins un nom de collection.";
+        return;
+      }
+      return saveReview({collection: path}, []);
+    }));
     controls.set(key, { input, choice, previous });
     form.append(row);
   }
   if (analysis.analysisBasis === "METADATA_ONLY") form.append(element("p", "Contenu insuffisant pour produire un résumé."));
   const apply = element("button", "Appliquer les décisions");
   apply.type = "submit";
-  const feedback = element("p");
-  feedback.setAttribute("role", "status");
   form.append(button("Sélectionner les nouvelles suggestions", () => {
     for (const { choice, previous } of controls.values()) if (!previous && choice.value === "keep") choice.value = "accept";
   }), apply, feedback);
@@ -153,12 +177,7 @@ function addAnalysisReview(panel, id, result, card) {
       feedback.textContent = "Choisis les suggestions à accepter ou à refuser.";
       return;
     }
-    apply.disabled = true;
-    try {
-      await askAIWorker("AI_REVIEW_ANALYSIS", { resourceId: id, revision: result.id, changes, rejected });
-      if (activeDetailsId === id) await showResourceAnalysis(id);
-    } catch (error) { feedback.textContent = error.message; }
-    finally { apply.disabled = false; }
+    await saveReview(changes, rejected);
   });
   const usage = result.usage?.totalTokens;
   panel.append(element("p", [
@@ -201,6 +220,7 @@ document.getElementById("bulk-analyze").addEventListener("click", async () => {
       } finally { batch.requestId = null; }
       byId("analysis-batch-status").textContent = `${index + 1} sur ${items.length} · ${completed} disponible(s) · ${failed} échec(s)`;
     }
+    if (completed) byId("analysis-batch-status").append(" · Ouvre une suggestion pour appliquer son classement.");
     if (batch.cancel) byId("analysis-batch-status").append(" · Lot arrêté.");
   } catch (error) { byId("analysis-batch-status").textContent = error.message; }
   finally {

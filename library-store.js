@@ -291,6 +291,16 @@ function stageCollection(state, details, id) {
   return collection;
 }
 
+function stageCollectionPath(state, names) {
+  let parentId = null;
+  for (const name of names) {
+    const existing = state.collections.find(item =>
+      item.parentId === parentId && normalizedName(item.name) === normalizedName(name));
+    parentId = (existing || stageCollection(state, {name, parentId})).id;
+  }
+  return parentId;
+}
+
 function stageTagMerge(state, affected, id, target) {
   requireItem(state.tags, id);
   if (target === id) throw new Error("Choisis un autre tag.");
