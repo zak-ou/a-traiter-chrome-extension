@@ -70,6 +70,9 @@ async function waitFor(session,expression) {
   assert.equal(await evaluate(popup,"chrome.permissions.getAll().then(p=>(p.origins||[]).includes('https://api.groq.com/*'))"),false);
   const library=await tab(base+"library.html");
   await waitFor(library,"document.getElementById('library-message')?.textContent === ''");
+  const panel=await tab(base+"side-panel.html");
+  await waitFor(panel,"document.getElementById('status')?.textContent.includes('Aucune ressource')");
+  assert.equal(await evaluate(panel,"chrome.sidePanel.getOptions({}).then(options => options.path)"),"side-panel.html");
   const created=await evaluate(popup,`chrome.runtime.sendMessage({type:"CAPTURE_LINKS",links:[
     {url:"https://developer.chrome.com/docs/extensions/",source:"PASTED_URL",pageMetadata:{title:"Extensions Chrome"}},
     {url:"https://developer.mozilla.org/fr/docs/Web/JavaScript",source:"MULTIPLE_URLS",pageMetadata:{title:"JavaScript · MDN"}},
@@ -78,6 +81,33 @@ async function waitFor(session,expression) {
   assert.equal(created.ok,true);
   assert.equal(created.items[2].duplicate,true);
   await waitFor(popup,"document.querySelectorAll('#recent li').length===2");
+  await waitFor(panel,"document.querySelector('.folder-name')?.textContent === 'Sans collection'");
+  assert.equal(await evaluate(panel,`(() => {
+    document.querySelector("summary").click();
+    const search = document.getElementById("search");
+    search.value = "javascript";
+    search.dispatchEvent(new Event("input"));
+    return [...document.querySelectorAll(".resource")].map(link => link.href);
+  })()`).then(links => links.length),1);
+  await evaluate(panel,`chrome.storage.local.set({"library:catalog":{
+    version:1, collections:[
+      {id:"panel-root",name:"Études",parentId:null,sortOrder:0},
+      {id:"panel-child",name:"Références",parentId:"panel-root",sortOrder:0}
+    ], tags:[]
+  }})`);
+  await evaluate(panel,`(async () => {
+    const entries = await chrome.storage.local.get(null);
+    const [key, card] = Object.entries(entries).find(([, item]) => item?.title === "JavaScript · MDN");
+    await chrome.storage.local.set({[key]: {...card, collectionId:"panel-child"}});
+  })()`);
+  await waitFor(panel,"document.querySelector('.location')?.textContent === 'Études / Références'");
+  await evaluate(panel,`(() => {
+    const search = document.getElementById("search");
+    search.value = "";
+    search.dispatchEvent(new Event("input"));
+  })()`);
+  assert.equal(await evaluate(panel,"document.querySelector('.folder .folder .folder-name').textContent"),"Références");
+  assert.equal(await evaluate(panel,"document.querySelector('.folder .count').textContent"),"(1)");
   const legacy=await evaluate(library,`(async()=>{
     await chrome.storage.local.set({"card:legacy-demo":{id:"legacy-demo",title:"Guide Web",link:"https://example.com/",
       note:"Exemple de note",createdAt:100,tags:["Web"],status:"done"}});
