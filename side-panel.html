@@ -17,23 +17,32 @@
   <header>
     <div class="heading">
       <h1>Mes ressources</h1>
-      <a href="library.html" target="_blank" rel="noopener">Bibliothèque</a>
+      <a class="library-link" href="library.html" target="_blank" rel="noopener">Bibliothèque <span aria-hidden="true">↗</span></a>
     </div>
-    <input id="search" type="search" aria-label="Rechercher dans les ressources" placeholder="Rechercher une ressource…" autocomplete="off">
+    <div class="search-field">
+      <span class="search-icon" aria-hidden="true"></span>
+      <input id="search" type="search" aria-label="Rechercher dans les ressources" placeholder="Rechercher une ressource…" autocomplete="off">
+    </div>
   </header>
   <main>
-    <p id="status" role="status">Chargement des ressources…</p>
+    <div class="list-heading">
+      <p id="status" role="status">Chargement des ressources…</p>
+      <button id="toggle-folders" class="text-button" type="button" hidden>Tout déplier</button>
+    </div>
     <div id="resources"></div>
   </main>
   <footer>
     <p id="capture-status" role="status" hidden></p>
-    <div class="actions">
-      <button id="capture" type="button" disabled>+ Ajouter l’onglet</button>
-      <a href="popup.html" target="_blank" rel="noopener">Importer des liens</a>
+    <div id="selection-actions" class="selection-actions" hidden>
+      <div class="selection-heading">
+        <span id="selection-count" role="status"></span>
+        <button id="clear-selection" class="text-button" type="button">Effacer</button>
+      </div>
+      <button id="classify" type="button" disabled>Proposer un classement</button>
     </div>
     <div class="actions">
-      <button id="classify" type="button" disabled>Proposer un classement</button>
-      <span id="selection-count" role="status"></span>
+      <button id="capture" type="button" disabled><span aria-hidden="true">＋</span> Ajouter l’onglet</button>
+      <a href="popup.html" target="_blank" rel="noopener">Importer des liens</a>
     </div>
   </footer>
 </body>

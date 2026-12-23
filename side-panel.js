@@ -5,6 +5,8 @@ const captureButton = document.getElementById("capture");
 const captureStatus = document.getElementById("capture-status");
 const classifyButton = document.getElementById("classify");
 const selectionCount = document.getElementById("selection-count");
+const selectionActions = document.getElementById("selection-actions");
+const toggleFolders = document.getElementById("toggle-folders");
 const openFolders = new Set();
 const panelSelection = new Set();
 let panelState;
@@ -25,6 +27,7 @@ function resourceList(cards, showPath = false) {
   for (const card of cards) {
     const row = panelElement("li", "resource-row");
     const title = card.title || card.link || "Ressource sans titre";
+    const selection = panelElement("label", "resource-selection");
     const check = panelElement("input", "resource-check");
     check.type = "checkbox";
     check.checked = panelSelection.has(card.id);
@@ -34,7 +37,9 @@ function resourceList(cards, showPath = false) {
       else panelSelection.delete(card.id);
       updatePanelSelection();
     });
-    const link = panelElement("a", "resource", title);
+    const link = panelElement("a", "resource");
+    link.append(panelElement("span", "resource-title", title));
+    link.title = title;
     link.href = isWebLink(card.link) ? card.link
       : "library.html#" + new URLSearchParams({resource: card.id});
     link.target = "_blank";
@@ -42,8 +47,12 @@ function resourceList(cards, showPath = false) {
     if (showPath) {
       const path = pathTo(panelState.collections, card.collectionId).map(item => item.name).join(" / ");
       link.append(panelElement("span", "location", path || "Sans collection"));
+    } else {
+      const domain = getDomain(card.link);
+      if (domain) link.append(panelElement("span", "resource-domain", domain));
     }
-    row.append(check, link);
+    selection.append(check);
+    row.append(selection, link);
     list.append(row);
   }
   return list;
@@ -52,8 +61,29 @@ function resourceList(cards, showPath = false) {
 function updatePanelSelection() {
   const count = panelSelection.size;
   classifyButton.disabled = count === 0;
+  selectionActions.hidden = count === 0;
   selectionCount.textContent = count ? `${count} sélectionnée${count > 1 ? "s" : ""}` : "";
 }
+
+document.getElementById("clear-selection").addEventListener("click", () => {
+  panelSelection.clear();
+  for (const check of panelResources.querySelectorAll(".resource-check")) check.checked = false;
+  updatePanelSelection();
+  panelSearch.focus();
+});
+
+function updateFolderToggle() {
+  const folders = [...panelResources.querySelectorAll(".folder")];
+  toggleFolders.hidden = !folders.length;
+  toggleFolders.textContent = folders.every(folder => folder.open) ? "Tout replier" : "Tout déplier";
+}
+
+toggleFolders.addEventListener("click", () => {
+  const folders = [...panelResources.querySelectorAll(".folder")];
+  const expand = folders.some(folder => !folder.open);
+  for (const folder of folders) folder.open = expand;
+  updateFolderToggle();
+});
 
 classifyButton.addEventListener("click", async () => {
   const params = new URLSearchParams();
@@ -82,8 +112,10 @@ function folderRow({id, name, children}, grouped) {
   folder.append(summary, contents);
   folder.open = openFolders.has(id);
   folder.addEventListener("toggle", () => {
+    if (!folder.isConnected) return;
     if (folder.open) openFolders.add(id);
     else openFolders.delete(id);
+    updateFolderToggle();
   });
   return {folder, count};
 }
@@ -96,6 +128,7 @@ function renderPanel() {
     panelStatus.textContent = matches.length
       ? `${matches.length} résultat${matches.length === 1 ? "" : "s"}` : "Aucune ressource trouvée.";
     panelResources.replaceChildren(resourceList(matches, true));
+    updateFolderToggle();
     return;
   }
   const tree = collectionTree(panelState.collections);
@@ -110,6 +143,7 @@ function renderPanel() {
   panelStatus.textContent = matches.length
     ? `${matches.length} ressource${matches.length === 1 ? "" : "s"}` : "Aucune ressource enregistrée.";
   panelResources.replaceChildren(...tree.map(item => folderRow(item, grouped).folder));
+  updateFolderToggle();
 }
 
 function updateCaptureButton() {
