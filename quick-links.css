@@ -1,7 +1,7 @@
 body.quick-links { width: 350px; padding: 16px; }
 .quick-links .topbar { margin-bottom: 12px; }
 .quick-links h2 { font-size: 13px; margin: 0 0 5px; }
-.quick-links :is(#save-page, #add-links, #library) { width: 100%; margin-bottom: 6px; }
+.quick-links :is(#save-page, #add-links, #library, #open-side-panel) { width: 100%; margin-bottom: 6px; }
 .quick-links #library { margin-top: 10px; }
 .quick-links ul { padding: 0; margin: 0; list-style: none; }
 .quick-links #recent li, .quick-links #candidates li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }

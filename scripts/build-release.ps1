@@ -9,7 +9,7 @@ New-Item $archiveDir -ItemType Directory -Force | Out-Null
 $zip = Join-Path $archiveDir "a-traiter-$($manifest.version).zip"
 $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $pending = [Collections.Generic.Queue[string]]::new()
-foreach ($item in @('manifest.json', $manifest.background.service_worker, $manifest.side_panel.default_path, 'library.html', 'popup.html')) {
+foreach ($item in @('manifest.json', $manifest.background.service_worker, $manifest.action.default_popup, $manifest.side_panel.default_path, 'library.html')) {
   $pending.Enqueue($item)
 }
 foreach ($script in $manifest.content_scripts) { foreach ($item in @($script.js)+@($script.css)) { if ($item) {$pending.Enqueue($item)} } }

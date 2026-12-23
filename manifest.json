@@ -34,6 +34,7 @@
   ],
   "action": {
     "default_title": "À traiter",
+    "default_popup": "popup.html",
     "default_icon": {
       "128": "icon-128.png"
     }

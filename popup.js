@@ -210,6 +210,17 @@ get("save-links").onclick = async () => {
   finally { get("save-links").disabled = false; }
 };
 get("library").onclick = () => openLibrary().catch(error => {feedback.textContent = error.message;});
+const sidePanelButton = get("open-side-panel");
+chrome.windows.getCurrent().then(({id}) => {
+  sidePanelButton.disabled = false;
+  sidePanelButton.onclick = () => {
+    chrome.sidePanel.open({windowId: id}).catch(error => {
+      feedback.textContent = "Impossible d’ouvrir Mes ressources : " + error.message;
+    });
+  };
+}).catch(error => {
+  feedback.textContent = "Panneau latéral indisponible : " + error.message;
+});
 get("pause").onchange = () => chrome.storage.local.set({[capturePausedKey]:get("pause").checked});
 function scheduleRecentRender() {
   clearTimeout(redrawTimer);
