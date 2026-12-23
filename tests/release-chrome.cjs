@@ -67,6 +67,8 @@ async function waitFor(session,expression) {
   const popup=await tab(base+"popup.html");
   await waitFor(popup,"document.querySelector('#recent')?.textContent.includes('Aucun lien')");
   assert.equal(await evaluate(popup,"chrome.runtime.id"),id);
+  assert.equal(await evaluate(popup,"chrome.action.getPopup({})"),base+"popup.html");
+  await waitFor(popup,"!document.querySelector('#open-side-panel').disabled");
   assert.equal(await evaluate(popup,"chrome.permissions.getAll().then(p=>(p.origins||[]).includes('https://api.groq.com/*'))"),false);
   const library=await tab(base+"library.html");
   await waitFor(library,"document.getElementById('library-message')?.textContent === ''");
@@ -83,7 +85,7 @@ async function waitFor(session,expression) {
   const panel=await tab(base+"side-panel.html");
   await waitFor(panel,"document.getElementById('status')?.textContent.includes('Aucune ressource')");
   assert.equal(await evaluate(panel,"chrome.sidePanel.getOptions({}).then(options => options.path)"),"side-panel.html");
-  await waitFor(panel,"chrome.sidePanel.getPanelBehavior().then(options => options.openPanelOnActionClick)");
+  await waitFor(panel,"chrome.sidePanel.getPanelBehavior().then(options => !options.openPanelOnActionClick)");
   const created=await evaluate(popup,`chrome.runtime.sendMessage({type:"CAPTURE_LINKS",links:[
     {url:"https://developer.chrome.com/docs/extensions/",source:"PASTED_URL",pageMetadata:{title:"Extensions Chrome"}},
     {url:"https://developer.mozilla.org/fr/docs/Web/JavaScript",source:"MULTIPLE_URLS",pageMetadata:{title:"JavaScript · MDN"}},

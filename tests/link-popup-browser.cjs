@@ -15,6 +15,9 @@ chrome.storage = {local:{get:async()=>structuredClone(data),set:async values=>{
   for(const listener of listeners)listener(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}])),"local");
 }},onChanged:{addListener:fn=>listeners.push(fn)}};
 chrome.tabs = {query:async()=>[{id:1,url:"https://example.com",title:"Example"}]};
+let openedPanel;
+chrome.windows = {getCurrent:async()=>({id:42})};
+chrome.sidePanel = {open:async options=>{openedPanel=options;}};
 chrome.scripting = {executeScript:async()=>[{result:{link:"https://example.com",title:"Example"}}]};
 chrome.runtime = {sendMessage:async({links})=>{
   const values={};
@@ -25,6 +28,8 @@ chrome.runtime = {sendMessage:async({links})=>{
 window.onerror = message => document.title = "ERROR "+message;
 window.addEventListener("load",async()=>{
   try{
+    document.querySelector("#open-side-panel").click();
+    if(openedPanel?.windowId!==42)throw Error("Panneau latéral non ouvert");
     await document.querySelector("#save-page").onclick();
     document.querySelector("#add-links").click();
     const urls = document.querySelector("#urls");
