@@ -21,7 +21,7 @@ Après une modification du code, clique sur **Recharger** dans `chrome://extensi
 
 ## Collections et tags
 
-Clique sur l’icône **À traiter** pour ouvrir **Mes ressources** dans le panneau latéral de Chrome. Clique de nouveau sur l’icône pour fermer le panneau. Déplie les collections pour parcourir leurs sous-dossiers et leurs liens. La recherche retrouve les ressources par titre, URL, tag, note ou nom de collection. **Ajouter l’onglet** enregistre la page active et **Importer des liens** ouvre les outils d’import.
+Clique sur l’icône **À traiter** pour ouvrir le popup de capture rapide. Le bouton **Mes ressources** ouvre le panneau latéral de Chrome. Déplie les collections pour parcourir leurs sous-dossiers et leurs liens. La recherche retrouve les ressources par titre, URL, tag, note ou nom de collection. **Ajouter l’onglet** enregistre la page active et **Importer des liens** ouvre les outils d’import.
 
 Coche les ressources à ranger, puis clique sur **Proposer un classement**. Smart Organizer cherche des collections par sujet et propose des dossiers par type de ressource lorsque nécessaire. Examine la hiérarchie et les déplacements, accepte les suggestions qui te conviennent, puis clique sur **Appliquer les changements approuvés**.
 
